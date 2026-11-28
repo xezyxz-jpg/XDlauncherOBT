@@ -270,19 +270,25 @@ class LauncherAPI:
                 "setMax": set_max
             }
 
-            # This call downloads missing files and verifies/repairs existing files.
-            # The library also installs the Java runtime required by this Minecraft version.
-            minecraft_launcher_lib.install.install_minecraft_version(
+            # Install Fabric for the selected vanilla version. The library installs
+            # the vanilla files, Fabric loader, libraries and required Java runtime.
+            report_callback(f"Установка Fabric для Minecraft {mc_version}...", 10)
+            fabric_loader = minecraft_launcher_lib.mod_loader.get_mod_loader("fabric")
+            fabric_version_id = fabric_loader.install(
                 mc_version, game_dir, callback=callback
             )
 
-            client_jar = os.path.join(game_dir, "versions", mc_version, f"{mc_version}.jar")
-            if not os.path.isfile(client_jar):
+            fabric_profile = os.path.join(
+                game_dir, "versions", fabric_version_id, f"{fabric_version_id}.json"
+            )
+            if not os.path.isfile(fabric_profile):
                 raise FileNotFoundError(
-                    f"Не найден файл клиента Minecraft: {client_jar}. Попробуйте установить ещё раз."
+                    f"Не найден профиль Fabric: {fabric_profile}. Попробуйте установить ещё раз."
                 )
 
-            report_callback(f"Minecraft {mc_version} установлен. Подготовка запуска...", 90)
+            report_callback(
+                f"Fabric для Minecraft {mc_version} установлен. Подготовка запуска...", 90
+            )
 
             options = {
                 "username": self.current_user["username"] if self.current_user else "Player",
@@ -298,16 +304,16 @@ class LauncherAPI:
                 )
             }
             cmd = minecraft_launcher_lib.command.get_minecraft_command(
-                mc_version, game_dir, options
+                fabric_version_id, game_dir, options
             )
-            report_callback(f"Запуск Minecraft {mc_version}...", 95)
+            report_callback(f"Запуск Minecraft {mc_version} с Fabric...", 95)
             proc = subprocess.Popen(
                 cmd,
                 cwd=game_dir,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
             )
             threading.Thread(target=lambda: proc.wait(), daemon=True).start()
-            report_callback(f"Minecraft {mc_version} запущен.", 100)
+            report_callback(f"Minecraft {mc_version} с Fabric запущен.", 100)
         except Exception as e:
             report_callback(f"Ошибка установки/запуска: {e}", 0)
 
@@ -537,11 +543,11 @@ class LauncherAPI:
 
     # Получение списка версий с облака или из сохранённого файла конфигурации
     def get_versions_list(self):
-        """Return the three real vanilla Minecraft versions supported by XDlauncher."""
+        """Return the three Minecraft versions configured to use Fabric."""
         self.versions_data = [
             {
-                'name': f"Minecraft {version}",
-                'modloader': 'vanilla',
+                'name': f"Minecraft {version} (Fabric)",
+                'modloader': 'fabric',
                 'minecraft_version': version,
                 'modloader_version': '',
                 'id_archive': '',
