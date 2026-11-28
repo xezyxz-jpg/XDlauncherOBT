@@ -26,12 +26,12 @@ jobs:
           pip install -r ksu_launcher_app/requirements.txt
           pip install pyinstaller
 
-      
       - name: Build EXE
         working-directory: ksu_launcher_app
         run: |
-          pyinstaller --noconfirm --clean --onefile --noconsole --paths=. --hidden-import=model --icon=view/app.ico --name=XDlauncher --add-data "view;view" --add-binary "authlib-injector-1.2.7.jar;." controller.py
+          pyinstaller --noconfirm --clean --onefile --noconsole --paths=. --hidden-import=model --hidden-import=eel --icon=view/app.ico --name=XDlauncher --add-data "view;view" --add-binary "authlib-injector-1.2.7.jar;." controller.py
 
+      - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: XDlauncher-Windows
