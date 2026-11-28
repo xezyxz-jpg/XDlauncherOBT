@@ -86,6 +86,6 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: XDlauncher v1.0.${{ github.run_number }}
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
           files: ksu_launcher_app/dist/XDlauncher.exe
