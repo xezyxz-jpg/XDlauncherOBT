@@ -543,19 +543,40 @@ class LauncherAPI:
 
     # Получение списка версий с облака или из сохранённого файла конфигурации
     def get_versions_list(self):
-        """Return the three Minecraft versions configured to use Fabric."""
-        self.versions_data = [
-            {
-                'name': f"Minecraft {version} (Fabric)",
-                'modloader': 'fabric',
-                'minecraft_version': version,
-                'modloader_version': '',
-                'id_archive': '',
-                'serv_entry': '',
-                'modloader-id': ''
-            }
-            for version in ("1.16.5", "1.21.4", "1.21.11")
-        ]
+        """Return all official Minecraft releases, with featured versions first."""
+        featured = ("1.16.5", "1.21.4", "1.21.11")
+        try:
+            official = minecraft_launcher_lib.utils.get_version_list()
+            releases = [item for item in official if item.get("type") == "release" and item.get("id")]
+            available = {item["id"] for item in releases}
+            ordered = [v for v in featured if v in available]
+            ordered.extend(item["id"] for item in releases if item["id"] not in featured)
+            self.versions_data = [
+                {
+                    "name": f"Minecraft {version} (Fabric)",
+                    "modloader": "fabric",
+                    "minecraft_version": version,
+                    "modloader_version": "",
+                    "id_archive": "",
+                    "serv_entry": "",
+                    "modloader-id": ""
+                }
+                for version in ordered
+            ]
+        except Exception as exc:
+            self.versions_data = [
+                {
+                    "name": f"Minecraft {version} (Fabric)",
+                    "modloader": "fabric",
+                    "minecraft_version": version,
+                    "modloader_version": "",
+                    "id_archive": "",
+                    "serv_entry": "",
+                    "modloader-id": ""
+                }
+                for version in featured
+            ]
+            print(f"Не удалось получить полный список версий Minecraft: {exc}")
         self.save_versions_file({}, self.versions_data, self.versions_file)
         return self.versions_data
 
