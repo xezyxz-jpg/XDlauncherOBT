@@ -247,6 +247,8 @@ class LauncherAPI:
             script = current_exe + ".update.bat"
             with open(script, "w", encoding="utf-8") as bat:
                 bat.write('@echo off\r\ntimeout /t 2 /nobreak >nul\r\n')
+                bat.write(f'taskkill /PID {os.getpid()} /F >nul 2>&1\r\n')
+                bat.write('timeout /t 1 /nobreak >nul\r\n')
                 bat.write(f'copy /Y "{new_exe}" "{current_exe}" >nul\r\n')
                 bat.write(f'start "" "{current_exe}"\r\n')
                 bat.write(f'del "{new_exe}"\r\ndel "%~f0"\r\n')
