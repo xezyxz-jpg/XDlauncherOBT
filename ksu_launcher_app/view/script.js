@@ -206,6 +206,12 @@ async function init() {
         installMethodWrapper._setValue(settings.install_method);
     }
     loadVersions(settings); // Pre-load versions in background
+    refreshSavedAccounts();
+    const autoToggle=document.getElementById('auto-update-toggle'); if(autoToggle) autoToggle.checked=settings.auto_update!==false;
+    const closeToggle=document.getElementById('close-on-launch-toggle'); if(closeToggle) closeToggle.checked=!!settings.close_on_launch;
+    const fullscreenToggle=document.getElementById('fullscreen-toggle'); if(fullscreenToggle) fullscreenToggle.checked=!!settings.fullscreen;
+    const jvmInput=document.getElementById('jvm-args-input'); if(jvmInput) jvmInput.value=settings.jvm_args||'';
+    if(settings.auto_update!==false) setTimeout(checkLauncherUpdates,1800);
     //    eel.get_versions_list()(); - заменено строкой выше
     // Save manually edited path
     pathInput.onchange = () => {
@@ -457,6 +463,7 @@ navBtns.forEach(btn => {
 });
 
 function onLoginSuccess(username) {
+    refreshSavedAccounts();
     statusText.textContent = `Привет, ${username}!`;
     update_status("Готов к запуску", 0);
     add_log(`Вход выполнен: ${username}`);
@@ -539,6 +546,91 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 init();
+
+
+/* Account switching */
+async function refreshSavedAccounts(){
+    const select=document.getElementById('saved-accounts');
+    if(!select) return;
+    try{
+        const accounts=await eel.get_accounts()();
+        select.innerHTML='<option value="">Выбери аккаунт</option>';
+        accounts.forEach(account=>{
+            const option=document.createElement('option');
+            option.value=account.username; option.textContent=account.username;
+            select.appendChild(option);
+        });
+    }catch(error){console.warn('Не удалось получить аккаунты',error);}
+}
+document.getElementById('switch-account-btn')?.addEventListener('click',async()=>{
+    const username=document.getElementById('saved-accounts').value;
+    if(!username){alert('Сначала выбери сохранённый аккаунт');return;}
+    const button=document.getElementById('switch-account-btn');
+    button.disabled=true; button.textContent='Входим...';
+    try{
+        const result=await eel.switch_account(username)();
+        if(result.success){statusText.textContent='Аккаунт: '+result.username;add_log('Переключён аккаунт: '+result.username);}
+        else alert(result.error||'Не удалось переключить аккаунт');
+    }catch(error){alert(String(error));}
+    button.disabled=false; button.textContent='Переключить';
+});
+
+
+/* Launcher extras */
+document.getElementById('install-fabric-api-btn')?.addEventListener('click',async()=>{
+    const button=document.getElementById('install-fabric-api-btn'), output=document.getElementById('fabric-api-result');
+    button.disabled=true; output.textContent='Проверяю совместимую сборку Fabric API...';
+    try{const result=await eel.install_fabric_api(modpackName)();output.textContent=result.success?'Установлено: '+result.filename:(result.error||'Ошибка установки');}
+    catch(error){output.textContent='Ошибка: '+error;}
+    button.disabled=false;
+});
+for(const [id,action] of [['export-modpack-btn','export'],['import-modpack-btn','import']]){
+    document.getElementById(id)?.addEventListener('click',async()=>{
+        const output=document.getElementById('modpack-result'),button=document.getElementById(id);
+        button.disabled=true;output.textContent=action==='export'?'Создаю ZIP сборки...':'Выбери ZIP-файл сборки...';
+        try{const result=await eel[action==='export'?'export_modpack':'import_modpack'](modpackName)();output.textContent=result.success?(action==='export'?'Сборка сохранена: ':'Сборка импортирована: ')+(result.path||result.filename):(result.error||'Операция отменена');}
+        catch(error){output.textContent='Ошибка: '+error;}
+        button.disabled=false;
+    });
+}
+document.getElementById('assistant-send-btn')?.addEventListener('click',async()=>{
+    const input=document.getElementById('assistant-question'),messages=document.getElementById('assistant-messages'),question=input.value.trim();
+    if(!question)return;
+    const user=document.createElement('div');user.className='assistant-message user';user.textContent=question;messages.appendChild(user);input.value='';
+    const answer=document.createElement('div');answer.className='assistant-message';answer.textContent='Думаю...';messages.appendChild(answer);messages.scrollTop=messages.scrollHeight;
+    try{answer.textContent=await eel.assistant_reply(question)();}catch(error){answer.textContent='Помощник временно недоступен: '+error;}
+    messages.scrollTop=messages.scrollHeight;
+});
+document.getElementById('assistant-question')?.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('assistant-send-btn').click();});
+let latestUpdateUrl=null;
+async function checkLauncherUpdates(){
+    const output=document.getElementById('update-result'),install=document.getElementById('install-update-btn'),button=document.getElementById('check-updates-btn');
+    if(!output)return;
+    if(button){button.disabled=true;button.textContent='Проверка...';}
+    try{
+        const result=await eel.check_launcher_updates()();
+        latestUpdateUrl=result.download_url||null;
+        output.textContent=result.message+(result.version?' ('+result.version+')':'');
+        if(result.available&&latestUpdateUrl)install?.classList.remove('hidden');else install?.classList.add('hidden');
+    }catch(error){output.textContent='Ошибка проверки: '+error;}
+    if(button){button.disabled=false;button.textContent='Проверить обновления сейчас';}
+}
+document.getElementById('check-updates-btn')?.addEventListener('click',checkLauncherUpdates);
+document.getElementById('install-update-btn')?.addEventListener('click',async()=>{
+    if(!latestUpdateUrl)return;
+    const button=document.getElementById('install-update-btn');button.disabled=true;button.textContent='Загрузка...';
+    try{const result=await eel.install_launcher_update(latestUpdateUrl)();document.getElementById('update-result').textContent=result.message||result.error;if(!result.success)button.disabled=false;}
+    catch(error){document.getElementById('update-result').textContent='Ошибка: '+error;button.disabled=false;}
+});
+document.getElementById('auto-update-toggle')?.addEventListener('change',e=>eel.save_settings({auto_update:e.target.checked}));
+document.getElementById('save-advanced-settings-btn')?.addEventListener('click',()=>{
+    eel.save_settings({
+        close_on_launch:document.getElementById('close-on-launch-toggle').checked,
+        fullscreen:document.getElementById('fullscreen-toggle').checked,
+        jvm_args:document.getElementById('jvm-args-input').value.trim()
+    });
+    alert('Дополнительные настройки сохранены.');
+});
 
 // ====== MODS SCREEN ======
 let allMods = [];
