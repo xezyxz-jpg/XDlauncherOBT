@@ -49,7 +49,7 @@
                 </div>
                 <aside class="home-side-column">
                     <section class="hud-card news-card"><div class="hud-card-title"><span class="title-symbol">◀</span><h2>Новости</h2><a href="https://minecraft.net/" target="_blank">Все новости →</a></div><div class="news-art"><span>✦</span><b>MINECRAFT</b></div><h3>Добро пожаловать в XDlauncher!</h3><time>28.11.2026</time><p>Новый лаунчер, новые возможности и ещё больше удовольствия от игры!</p></section>
-                    <section class="hud-card links-card"><div class="hud-card-title"><span class="title-symbol">▥</span><h2>Полезные ссылки</h2></div><div class="quick-links"><a href="https://minecraft.net/" target="_blank"><b>◎</b>Наш сайт</a><a href="https://discord.com/" target="_blank"><b>◉</b>Discord</a><a href="https://t.me/" target="_blank"><b>➤</b>Telegram</a></div></section>
+                    <section class="hud-card links-card"><div class="hud-card-title"><span class="title-symbol">▥</span><h2>Полезные ссылки</h2></div><div class="quick-links"><a href="https://minecraft.net/" target="_blank"><b>◎</b>Наш сайт</a><a href="https://discord.gg/Webr46pfrk" target="_blank"><b>◉</b>Discord</a><a href="https://t.me/" target="_blank"><b>➤</b>Telegram</a></div></section>
                 </aside>
             </div>
         </section>
@@ -115,7 +115,9 @@
                     </div>
                 </div>
                 <div class="setting-item glass">
-                    <label>Аккаунт</label>
+                    <label>Аккаунты Ely.by</label>
+                    <div class="account-manager"><select id="saved-accounts" class="secondary-btn" style="flex:1;min-width:0;"><option value="">Выбери аккаунт</option></select><button id="switch-account-btn" class="secondary-btn">Переключить</button></div>
+                    <p class="setting-help">Сохранённые учётные записи хранятся в локальном файле настроек лаунчера.</p>
                     <button id="logout-btn" class="secondary-btn" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.2);">ВЫЙТИ ИЗ АККАУНТА</button>
                 </div>
                 <div class="setting-item glass">
@@ -137,6 +139,39 @@
                             </div>
                         </div>
                     </div>
+                </div>
+                <div class="setting-item glass">
+                    <label>Автоматические обновления</label>
+                    <label class="toggle-line"><input type="checkbox" id="auto-update-toggle" checked> Проверять новые версии при запуске</label>
+                    <button id="check-updates-btn" class="secondary-btn">Проверить обновления сейчас</button>
+                    <p id="update-result" class="setting-help">Проверка обновлений через GitHub Releases.</p>
+                    <button id="install-update-btn" class="primary-btn hidden">Скачать и установить обновление</button>
+                </div>
+                <div class="setting-item glass">
+                    <label>Fabric API</label>
+                    <p class="setting-help">Установить совместимый Fabric API в папку mods выбранной версии Minecraft.</p>
+                    <button id="install-fabric-api-btn" class="secondary-btn">Установить Fabric API для выбранной версии</button>
+                    <p id="fabric-api-result" class="setting-help"></p>
+                </div>
+                <div class="setting-item glass">
+                    <label>Сборки модов</label>
+                    <p class="setting-help">Экспорт и импорт mods, config, resourcepacks и shaderpacks для выбранной версии.</p>
+                    <div class="account-manager"><button id="export-modpack-btn" class="secondary-btn">Экспорт ZIP</button><button id="import-modpack-btn" class="secondary-btn">Импорт ZIP</button></div>
+                    <p id="modpack-result" class="setting-help"></p>
+                </div>
+                <div class="setting-item glass">
+                    <label>ИИ-помощник XD</label>
+                    <p class="setting-help">Локальные подсказки по Minecraft, Fabric, модам, аккаунтам и настройкам. Для облачной нейросети позже подключим API.</p>
+                    <div id="assistant-messages" class="assistant-messages"><div class="assistant-message">Привет! Спроси меня о запуске игры, Fabric API или сборках модов.</div></div>
+                    <div class="account-manager"><input id="assistant-question" type="text" placeholder="Например: почему Minecraft вылетает?" style="flex:1;min-width:0;"><button id="assistant-send-btn" class="secondary-btn">Отправить</button></div>
+                </div>
+                <div class="setting-item glass">
+                    <label>Дополнительные параметры</label>
+                    <label class="toggle-line"><input type="checkbox" id="close-on-launch-toggle"> Закрывать лаунчер после запуска игры</label>
+                    <label class="toggle-line"><input type="checkbox" id="fullscreen-toggle"> Запускать игру в полноэкранном режиме</label>
+                    <label>Аргументы JVM</label>
+                    <input type="text" id="jvm-args-input" placeholder="Например: -XX:+UseG1GC">
+                    <button id="save-advanced-settings-btn" class="secondary-btn">Сохранить параметры</button>
                 </div>
             </div>
         </section>
