@@ -239,30 +239,42 @@ class LauncherAPI:
             if force_update and os.path.isdir(version_path):
                 shutil.rmtree(version_path)
 
-            if not os.path.isdir(version_path):
-                report_callback(f"Скачивание Minecraft {mc_version}...", 5)
+            report_callback(f"Проверка и скачивание Minecraft {mc_version}...", 5)
+            progress_state = {"current": 0.0, "maximum": 100.0, "status": "Подготовка загрузки..."}
 
-                def install_progress(progress):
-                    try:
-                        current = float(progress.get("setProgress", 0))
-                        maximum = float(progress.get("setMax", 100)) or 100
-                        percent = 5 + int((current / maximum) * 80)
-                        status = progress.get("setStatus") or f"Скачивание Minecraft {mc_version}..."
-                        report_callback(str(status), max(5, min(percent, 85)))
-                    except Exception:
-                        report_callback(f"Скачивание Minecraft {mc_version}...", 10)
+            def set_status(value):
+                progress_state["status"] = str(value)
+                report_callback(progress_state["status"], 5 + int(
+                    80 * progress_state["current"] / max(progress_state["maximum"], 1)
+                ))
 
-                callback = {
-                    "setStatus": lambda value: report_callback(str(value), 10),
-                    "setProgress": lambda value: report_callback(
-                        f"Скачивание Minecraft {mc_version}...", 10 + int(float(value) * 0.7)
-                    ),
-                    "setMax": lambda value: None
-                }
-                # Official Mojang version manifest, client jar, libraries and assets.
-                minecraft_launcher_lib.install.install_minecraft_version(
-                    mc_version, game_dir, callback=callback
-                )
+            def set_max(value):
+                try:
+                    progress_state["maximum"] = max(float(value), 1.0)
+                except (TypeError, ValueError):
+                    progress_state["maximum"] = 100.0
+
+            def set_progress(value):
+                try:
+                    progress_state["current"] = float(value)
+                    percent = 5 + int(
+                        80 * progress_state["current"] / max(progress_state["maximum"], 1)
+                    )
+                    report_callback(progress_state["status"], min(percent, 85))
+                except (TypeError, ValueError):
+                    report_callback(f"Скачивание Minecraft {mc_version}...", 10)
+
+            callback = {
+                "setStatus": set_status,
+                "setProgress": set_progress,
+                "setMax": set_max
+            }
+
+            # This call downloads missing files and verifies/repairs existing files.
+            # The library also installs the Java runtime required by this Minecraft version.
+            minecraft_launcher_lib.install.install_minecraft_version(
+                mc_version, game_dir, callback=callback
+            )
 
             client_jar = os.path.join(game_dir, "versions", mc_version, f"{mc_version}.jar")
             if not os.path.isfile(client_jar):
@@ -275,11 +287,15 @@ class LauncherAPI:
             options = {
                 "username": self.current_user["username"] if self.current_user else "Player",
                 "uuid": self.current_user["uuid"] if self.current_user else str(uuid.uuid4()),
-                "token": self.current_user["access_token"] if self.current_user else "",
+                "token": self.current_user["access_token"] if self.current_user else "token",
                 "gameDirectory": game_dir,
-                "jvmArguments": [
-                    f"-Xmx{self.settings.get('ram', 4096)}M"
-                ]
+                "jvmArguments": (
+                    [
+                        f"-javaagent:{self.authlib_injector}={AUTHLIB_URL}",
+                        "-Dauthlibinjector.noLogFile",
+                        f"-Xmx{self.settings.get('ram', 4096)}M"
+                    ] if self.current_user else [f"-Xmx{self.settings.get('ram', 4096)}M"]
+                )
             }
             cmd = minecraft_launcher_lib.command.get_minecraft_command(
                 mc_version, game_dir, options
