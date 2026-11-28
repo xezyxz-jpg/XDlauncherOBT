@@ -20,11 +20,13 @@ from nbt import nbt
 import csv
 import urllib.request
 import math
+import shlex
 import platform
 
 VERSIONS_URL = 'https://docs.google.com/spreadsheets/d/1rW6vIDIhrlXweWmcSU3eNVbSrhQjxs346XdkWJlaNUw/export?format=csv'
 AUTHLIB_URL = "https://authserver.ely.by"
 ALLOWED_MINECRAFT_VERSIONS = {"1.16.5", "1.21.4", "1.21.11"}
+APP_VERSION = os.environ.get("XDLAUNCHER_VERSION", "0.0.0")
 
 class LauncherAPI:
     def __init__(self):
@@ -212,13 +214,21 @@ class LauncherAPI:
         try:
             response = requests.get("https://api.github.com/repos/xezyxz-jpg/XDlauncherOBT/releases/latest", headers={"Accept": "application/vnd.github+json"}, timeout=12)
             if response.status_code == 404:
-                return {"success": True, "available": False, "message": "Релизов пока нет. Автообновление заработает после публикации первого GitHub Release."}
+                return {"success": True, "available": False, "current_version": APP_VERSION, "message": "Релизов пока нет. Автообновление станет доступно после публикации первого GitHub Release."}
             response.raise_for_status()
             release = response.json()
+            tag = release.get("tag_name", "latest")
+            def version_key(value):
+                try:
+                    return tuple(int(part) for part in str(value).lower().lstrip("v").split("."))
+                except ValueError:
+                    return ()
+            newer = bool(version_key(tag) and version_key(tag) > version_key(APP_VERSION))
             asset = next((a for a in release.get("assets", []) if a.get("name", "").lower().endswith(".exe")), None)
-            return {"success": True, "available": bool(asset), "version": release.get("tag_name", "latest"), "notes": release.get("body", ""), "download_url": asset.get("browser_download_url") if asset else None, "message": "Найдена новая версия" if asset else "В релизе нет EXE-файла"}
+            available = newer and bool(asset)
+            return {"success": True, "available": available, "version": tag, "current_version": APP_VERSION, "notes": release.get("body", ""), "download_url": asset.get("browser_download_url") if available else None, "message": "Найдена новая версия" if available else ("Лаунчер обновлён" if not newer else "В релизе нет EXE-файла")}
         except Exception as exc:
-            return {"success": False, "available": False, "message": str(exc)}
+            return {"success": False, "available": False, "current_version": APP_VERSION, "message": str(exc)}
 
     def install_launcher_update(self, download_url):
         try:
@@ -442,6 +452,11 @@ class LauncherAPI:
                     ] if self.current_user else [f"-Xmx{self.settings.get('ram', 4096)}M"]
                 )
             }
+            extra_jvm_args = self.settings.get("jvm_args", "").strip()
+            if extra_jvm_args:
+                options["jvmArguments"].extend(shlex.split(extra_jvm_args))
+            if self.settings.get("fullscreen"):
+                options["fullscreen"] = True
             cmd = minecraft_launcher_lib.command.get_minecraft_command(
                 fabric_version_id, game_dir, options
             )
