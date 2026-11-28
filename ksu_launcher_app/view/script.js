@@ -624,6 +624,40 @@ navBtns.forEach(btn => {
     ctx.clearRect(0, 0, 64, 64);
     let drawing = false;
     let tool = 'pencil';
+    const preview3dCanvas = document.getElementById('skin-3d-canvas');
+    let skinViewer = null;
+    let skinPreviewTimer = null;
+    function refresh3DPreview() {
+        if (!skinViewer) return;
+        clearTimeout(skinPreviewTimer);
+        skinPreviewTimer = setTimeout(() => {
+            try { skinViewer.loadSkin(canvas.toDataURL('image/png')); } catch (err) { console.warn('3D skin preview update failed:', err); }
+        }, 90);
+    }
+    function init3DPreview() {
+        if (!preview3dCanvas || !window.skinview3d) return;
+        try {
+            skinViewer = new skinview3d.SkinViewer({
+                canvas: preview3dCanvas,
+                width: 320,
+                height: 420,
+                skin: 'https://textures.minecraft.net/texture/3d8e6d3e2e4c4a0f4d2d7a7b3b6b9f1f2c5e0c8b7d9a6e5f4c3b2a1908171615'
+            });
+            skinViewer.background = 0x171b28;
+            skinViewer.controls.enableRotate = true;
+            skinViewer.controls.enableZoom = true;
+            skinViewer.controls.enablePan = false;
+            skinViewer.zoom = 0.85;
+            refresh3DPreview();
+        } catch (err) {
+            console.warn('3D skin viewer initialization failed:', err);
+            const note = document.createElement('p');
+            note.className = 'skin-hint';
+            note.textContent = '3D предпросмотр недоступен. Проверь подключение к интернету.';
+            preview3dCanvas.replaceWith(note);
+        }
+    }
+    init3DPreview();
     const colorInput = document.getElementById('skin-color');
     const pencilBtn = document.getElementById('skin-pencil');
     const eraserBtn = document.getElementById('skin-eraser');
@@ -640,6 +674,7 @@ navBtns.forEach(btn => {
         ctx.fillStyle = tool === 'eraser' ? 'rgba(0,0,0,0)' : colorInput.value;
         if (tool === 'eraser') ctx.clearRect(p.x, p.y, 1, 1);
         else ctx.fillRect(p.x, p.y, 1, 1);
+        refresh3DPreview();
     }
     canvas.addEventListener('pointerdown', e => { drawing = true; canvas.setPointerCapture(e.pointerId); paint(e); });
     canvas.addEventListener('pointermove', e => { if (drawing) paint(e); });
@@ -655,7 +690,7 @@ navBtns.forEach(btn => {
     pencilBtn.addEventListener('click', () => setTool('pencil'));
     eraserBtn.addEventListener('click', () => setTool('eraser'));
     document.getElementById('skin-clear').addEventListener('click', () => {
-        if (confirm('Очистить весь холст?')) ctx.clearRect(0, 0, 64, 64);
+        if (confirm('Очистить весь холст?')) { ctx.clearRect(0, 0, 64, 64); refresh3DPreview(); }
     });
     document.getElementById('skin-import').addEventListener('change', e => {
         const file = e.target.files && e.target.files[0];
@@ -669,6 +704,7 @@ navBtns.forEach(btn => {
             }
             ctx.clearRect(0, 0, 64, 64);
             ctx.drawImage(img, 0, 0);
+            refresh3DPreview();
             URL.revokeObjectURL(img.src);
             e.target.value = '';
         };
