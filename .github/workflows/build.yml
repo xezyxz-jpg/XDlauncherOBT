@@ -26,10 +26,40 @@ jobs:
           pip install -r ksu_launcher_app/requirements.txt
           pip install pyinstaller
 
+      - name: Check project files
+        working-directory: ksu_launcher_app
+        shell: pwsh
+        run: |
+          Write-Host "Checking project structure..."
+          Get-ChildItem
+
+          if (!(Test-Path "controller.py")) {
+            throw "controller.py not found"
+          }
+
+          if (!(Test-Path "model.py")) {
+            throw "model.py not found"
+          }
+
+          python -c "import model; print('MODEL IMPORT OK:', model.__file__)"
+
       - name: Build EXE
         working-directory: ksu_launcher_app
+        shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --noconsole --paths=. --hidden-import=model --hidden-import=eel --icon=view/app.ico --name=XDlauncher --add-data "view;view" --add-binary "authlib-injector-1.2.7.jar;." controller.py
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --noconsole `
+            --paths="$env:GITHUB_WORKSPACE\ksu_launcher_app" `
+            --hidden-import=model `
+            --hidden-import=eel `
+            --icon=view/app.ico `
+            --name=XDlauncher `
+            --add-data "view;view" `
+            --add-binary "authlib-injector-1.2.7.jar;." `
+            controller.py
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
