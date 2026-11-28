@@ -20,6 +20,7 @@ from nbt import nbt
 import csv
 import urllib.request
 import math
+import platform
 
 VERSIONS_URL = 'https://docs.google.com/spreadsheets/d/1rW6vIDIhrlXweWmcSU3eNVbSrhQjxs346XdkWJlaNUw/export?format=csv'
 AUTHLIB_URL = "https://authserver.ely.by"
@@ -90,7 +91,10 @@ class LauncherAPI:
                     "uuid": data["selectedProfile"]["id"],
                     "access_token": data["accessToken"]
                 }
-                self.save_settings({"username": username, "password": password})
+                accounts = self.settings.get("accounts", [])
+                accounts = [a for a in accounts if a.get("username") != username]
+                accounts.append({"username": username, "password": password})
+                self.save_settings({"username": username, "password": password, "accounts": accounts, "active_account": username})
                 return {"success": True, "username": self.current_user["username"]}
             else:
                 try: err_msg = response.json().get("errorMessage", "Ошибка входа")
@@ -105,6 +109,141 @@ class LauncherAPI:
         self.current_user = None
         return True
 
+
+    def get_accounts(self):
+        return [{"username": a.get("username", "")} for a in self.settings.get("accounts", []) if a.get("username")]
+
+    def switch_account(self, username):
+        account = next((a for a in self.settings.get("accounts", []) if a.get("username") == username), None)
+        if not account:
+            return {"success": False, "error": "Аккаунт не найден"}
+        return self.login(username, account.get("password", ""))
+
+    def install_fabric_api(self, version_name):
+        try:
+            info = next((v for v in self.versions_data if v.get("name") == version_name), None)
+            if not info:
+                return {"success": False, "error": "Сначала выберите версию Minecraft"}
+            mc_version = info["minecraft_version"]
+            game_dir = os.path.join(os.path.abspath(self.settings.get("path", self.minecraft_dir)), info["name"])
+            mods_dir = os.path.join(game_dir, "mods")
+            os.makedirs(mods_dir, exist_ok=True)
+            response = requests.get("https://api.modrinth.com/v2/project/P7dR8mSH/version", params={"game_versions": json.dumps([mc_version]), "loaders": json.dumps(["fabric"])}, headers={"User-Agent": "XDlauncher/1.0"}, timeout=20)
+            response.raise_for_status()
+            builds = response.json()
+            if not builds:
+                return {"success": False, "error": f"Fabric API пока не опубликован для Minecraft {mc_version}"}
+            files = builds[0].get("files", [])
+            file_info = next((f for f in files if f.get("primary")), files[0] if files else None)
+            if not file_info:
+                return {"success": False, "error": "Modrinth не вернул файл Fabric API"}
+            download = requests.get(file_info["url"], timeout=45)
+            download.raise_for_status()
+            with open(os.path.join(mods_dir, file_info["filename"]), "wb") as stream:
+                stream.write(download.content)
+            return {"success": True, "filename": file_info["filename"], "version": mc_version}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def export_modpack(self, version_name):
+        try:
+            info = next((v for v in self.versions_data if v.get("name") == version_name), None)
+            if not info:
+                return {"success": False, "error": "Версия не выбрана"}
+            game_dir = os.path.join(os.path.abspath(self.settings.get("path", self.minecraft_dir)), info["name"])
+            root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+            target = filedialog.asksaveasfilename(defaultextension=".zip", filetypes=[("XD modpack", "*.zip")], initialfile=f"XD-modpack-{info['minecraft_version']}.zip")
+            root.destroy()
+            if not target:
+                return {"success": False, "error": "Отменено"}
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("xdlauncher-modpack.json", json.dumps({"name": "XDlauncher modpack", "minecraft": info["minecraft_version"], "loader": "Fabric"}, ensure_ascii=False, indent=2))
+                for folder in ("mods", "config", "resourcepacks", "shaderpacks"):
+                    source = os.path.join(game_dir, folder)
+                    if os.path.isdir(source):
+                        for base, _, files in os.walk(source):
+                            for filename in files:
+                                full = os.path.join(base, filename)
+                                archive.write(full, os.path.relpath(full, game_dir))
+            return {"success": True, "path": target}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def import_modpack(self, version_name):
+        try:
+            info = next((v for v in self.versions_data if v.get("name") == version_name), None)
+            if not info:
+                return {"success": False, "error": "Сначала выберите версию"}
+            root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+            source = filedialog.askopenfilename(filetypes=[("ZIP archive", "*.zip")])
+            root.destroy()
+            if not source:
+                return {"success": False, "error": "Отменено"}
+            game_dir = os.path.join(os.path.abspath(self.settings.get("path", self.minecraft_dir)), info["name"])
+            os.makedirs(game_dir, exist_ok=True)
+            with zipfile.ZipFile(source, "r") as archive:
+                allowed = ("mods/", "config/", "resourcepacks/", "shaderpacks/", "xdlauncher-modpack.json")
+                for member in archive.infolist():
+                    name = member.filename.replace("\\", "/")
+                    if name.startswith("/") or ".." in name.split("/") or not name.startswith(allowed):
+                        continue
+                    archive.extract(member, game_dir)
+            return {"success": True, "filename": os.path.basename(source)}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def assistant_reply(self, question):
+        q = (question or "").strip().lower()
+        if not q:
+            return "Напиши вопрос о запуске, Fabric, модах, аккаунте или настройках."
+        if any(w in q for w in ("fabric api", "фабрик апи")):
+            return "Выбери нужную версию Minecraft и нажми «Установить Fabric API». Файл будет скачан в папку mods выбранной сборки."
+        if any(w in q for w in ("краш", "ошибка", "вылет")):
+            return "Проверь совместимость модов с выбранной версией Minecraft и Fabric. Убери недавно добавленные моды, проверь RAM и попробуй запустить игру снова."
+        if any(w in q for w in ("модпак", "сборк")):
+            return "В блоке «Сборки модов» можно экспортировать или импортировать ZIP с папками mods, config, resourcepacks и shaderpacks."
+        if any(w in q for w in ("аккаунт", "войти", "смен")):
+            return "Добавь аккаунт через Ely.by, затем выбери его в списке сохранённых аккаунтов и нажми «Переключить»."
+        if any(w in q for w in ("обнов", "верси")):
+            return "Проверка обновлений доступна в настройках. Она получает последний опубликованный GitHub Release проекта."
+        return "Я встроенный помощник XDlauncher. Пока подсказываю по запуску Minecraft, Fabric, модам, сборкам, аккаунтам и настройкам. Для ответов на любые вопросы потребуется подключить облачную ИИ-модель."
+
+    def check_launcher_updates(self):
+        try:
+            response = requests.get("https://api.github.com/repos/xezyxz-jpg/XDlauncherOBT/releases/latest", headers={"Accept": "application/vnd.github+json"}, timeout=12)
+            if response.status_code == 404:
+                return {"success": True, "available": False, "message": "Релизов пока нет. Автообновление заработает после публикации первого GitHub Release."}
+            response.raise_for_status()
+            release = response.json()
+            asset = next((a for a in release.get("assets", []) if a.get("name", "").lower().endswith(".exe")), None)
+            return {"success": True, "available": bool(asset), "version": release.get("tag_name", "latest"), "notes": release.get("body", ""), "download_url": asset.get("browser_download_url") if asset else None, "message": "Найдена новая версия" if asset else "В релизе нет EXE-файла"}
+        except Exception as exc:
+            return {"success": False, "available": False, "message": str(exc)}
+
+    def install_launcher_update(self, download_url):
+        try:
+            if not getattr(sys, "frozen", False) or platform.system() != "Windows":
+                return {"success": False, "error": "Автоустановка доступна в собранной Windows-версии лаунчера"}
+            if not str(download_url).startswith("https://github.com/"):
+                return {"success": False, "error": "Недопустимый адрес обновления"}
+            response = requests.get(download_url, stream=True, timeout=60)
+            response.raise_for_status()
+            current_exe = os.path.abspath(sys.executable)
+            new_exe = current_exe + ".update"
+            with open(new_exe, "wb") as output:
+                for chunk in response.iter_content(1024 * 1024):
+                    if chunk:
+                        output.write(chunk)
+            script = current_exe + ".update.bat"
+            with open(script, "w", encoding="utf-8") as bat:
+                bat.write('@echo off\r\ntimeout /t 2 /nobreak >nul\r\n')
+                bat.write(f'copy /Y "{new_exe}" "{current_exe}" >nul\r\n')
+                bat.write(f'start "" "{current_exe}"\r\n')
+                bat.write(f'del "{new_exe}"\r\ndel "%~f0"\r\n')
+            subprocess.Popen(["cmd", "/c", script], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return {"success": True, "message": "Обновление загружено. Лаунчер перезапустится."}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
 
     def skip_login(self):
         return {"success": True, "username": "TestUser"}
