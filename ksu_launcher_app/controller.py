@@ -78,6 +78,39 @@ def add_user_mod(src_path, version_name):
 def delete_user_mod(filename, version_name):
     return launcher.delete_user_mod(filename, version_name)
 
+
+@eel.expose
+def get_accounts():
+    return launcher.get_accounts()
+
+@eel.expose
+def switch_account(username):
+    return launcher.switch_account(username)
+
+@eel.expose
+def install_fabric_api(version_name):
+    return launcher.install_fabric_api(version_name)
+
+@eel.expose
+def export_modpack(version_name):
+    return launcher.export_modpack(version_name)
+
+@eel.expose
+def import_modpack(version_name):
+    return launcher.import_modpack(version_name)
+
+@eel.expose
+def assistant_reply(question):
+    return launcher.assistant_reply(question)
+
+@eel.expose
+def check_launcher_updates():
+    return launcher.check_launcher_updates()
+
+@eel.expose
+def install_launcher_update(download_url):
+    return launcher.install_launcher_update(download_url)
+
 # @eel.expose
 # def on_version_selected(version):
 #     return launcher.on_version_selected(version)
