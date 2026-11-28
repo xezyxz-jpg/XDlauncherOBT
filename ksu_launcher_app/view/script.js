@@ -641,7 +641,6 @@ navBtns.forEach(btn => {
                 canvas: preview3dCanvas,
                 width: 320,
                 height: 420,
-                skin: 'https://textures.minecraft.net/texture/3d8e6d3e2e4c4a0f4d2d7a7b3b6b9f1f2c5e0c8b7d9a6e5f4c3b2a1908171615'
             });
             skinViewer.background = 0x171b28;
             skinViewer.controls.enableRotate = true;
