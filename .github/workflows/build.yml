@@ -34,6 +34,13 @@ jobs:
           Get-ChildItem ksu_launcher_app -Recurse -File |
             Select-Object -ExpandProperty FullName
 
+      - name: Validate Python sources
+        shell: pwsh
+        working-directory: ksu_launcher_app
+        run: |
+          python -m py_compile controller.py model.py
+          python -c "import model; print('MODEL IMPORT OK:', model.__file__)"
+
       - name: Build XDlauncher
         shell: pwsh
         working-directory: ksu_launcher_app
