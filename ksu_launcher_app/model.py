@@ -22,7 +22,8 @@ import urllib.request
 import math
 
 VERSIONS_URL = 'https://docs.google.com/spreadsheets/d/1rW6vIDIhrlXweWmcSU3eNVbSrhQjxs346XdkWJlaNUw/export?format=csv'
-AUTHLIB_URL = "https://authserver.ely.by"\nALLOWED_MINECRAFT_VERSIONS = {"1.16.5", "1.21.4", "1.21.11"}
+AUTHLIB_URL = "https://authserver.ely.by"
+ALLOWED_MINECRAFT_VERSIONS = {"1.16.5", "1.21.4", "1.21.11"}
 
 class LauncherAPI:
     def __init__(self):
