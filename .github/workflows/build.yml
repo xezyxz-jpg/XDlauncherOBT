@@ -71,6 +71,8 @@ jobs:
           choco install innosetup --no-progress -y
 
       - name: Build Windows Setup
+        env:
+          XDLAUNCHER_VERSION: v1.0.${{ github.run_number }}
         shell: pwsh
         run: |
           $iscc = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
