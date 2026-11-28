@@ -1,8 +1,43 @@
 import threading
+import os
+import sys
+import subprocess
 from model import LauncherAPI
 import eel
 
 launcher = LauncherAPI()
+
+def ensure_desktop_shortcut():
+    """Create/update a Desktop shortcut using the icon embedded in this EXE."""
+    if not getattr(sys, "frozen", False) or os.name != "nt":
+        return
+    exe_path = os.path.abspath(sys.executable)
+    env = os.environ.copy()
+    env["XDLAUNCHER_EXE_PATH"] = exe_path
+    script = r"""
+$exe = $env:XDLAUNCHER_EXE_PATH
+$desktop = [Environment]::GetFolderPath('Desktop')
+$shortcutPath = Join-Path $desktop 'XDlauncher.lnk'
+$ws = New-Object -ComObject WScript.Shell
+$shortcut = $ws.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $exe
+$shortcut.WorkingDirectory = Split-Path -Parent $exe
+$shortcut.IconLocation = "$exe,0"
+$shortcut.Description = 'XDlauncher'
+$shortcut.Save()
+"""
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=15,
+            check=False
+        )
+    except Exception as exc:
+        print("Desktop shortcut could not be updated:", exc)
+
+ensure_desktop_shortcut()
+
 
 @eel.expose
 def login(username, password, totp=None):
