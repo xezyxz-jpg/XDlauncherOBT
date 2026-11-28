@@ -29,10 +29,37 @@ jobs:
           pip install -r ksu_launcher_app/requirements.txt
           pip install pyinstaller pillow
 
-      - name: Convert repository logo to Windows icon
+      - name: Create XD application icon
         shell: pwsh
         run: |
-          python -c "from PIL import Image; im=Image.open('logo.png').convert('RGBA'); im.save('ksu_launcher_app/view/app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+          @'
+          from PIL import Image, ImageDraw, ImageFont
+
+          size = 512
+          image = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+          draw = ImageDraw.Draw(image)
+          font_paths = [
+              r"C:\Windows\Fonts\arialbd.ttf",
+              r"C:\Windows\Fonts\seguisb.ttf",
+          ]
+          font = None
+          for path in font_paths:
+              try:
+                  font = ImageFont.truetype(path, 300)
+                  break
+              except OSError:
+                  pass
+          if font is None:
+              font = ImageFont.load_default()
+          text = "XD"
+          box = draw.textbbox((0, 0), text, font=font, stroke_width=0)
+          x = (size - (box[2] - box[0])) / 2 - box[0]
+          y = (size - (box[3] - box[1])) / 2 - box[1] - 8
+          draw.text((x, y), text, font=font, fill=(255, 255, 255, 255))
+          image.save("ksu_launcher_app/view/app.ico", format="ICO",
+                     sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
+          '@ | Set-Content -Encoding utf8 create_icon.py
+          python create_icon.py
 
       - name: Show project structure
         shell: pwsh
