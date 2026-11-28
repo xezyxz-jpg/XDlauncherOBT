@@ -215,95 +215,116 @@ class LauncherAPI:
     # Основной метод установки и запуска. Поддерживает быстрый запуск
     def download_and_launch(self, version_name, report_callback, force_update=False, only_modpack=False):
         try:
-            info = {}
-            for v in self.versions_data:
-                if version_name == v.get('name'):
-                    info = v; break
+            info = next((v for v in self.versions_data if version_name == v.get('name')), None)
             if not info:
-                report_callback(f"Ошибка: Версия не найдена", 0)
+                report_callback("Ошибка: Версия не найдена", 0)
                 return
-            game_dir = os.path.abspath(self.settings.get("path", self.minecraft_dir))+"\\"+info['name']
-            loader = minecraft_launcher_lib.mod_loader.get_mod_loader(info['modloader'])
-            version_id = loader.get_installed_version(info['minecraft_version'], info['modloader_version'])
+
+            game_dir = os.path.join(
+                os.path.abspath(self.settings.get("path", self.minecraft_dir)),
+                info['name']
+            )
+            is_vanilla = info.get('modloader') == 'vanilla'
+            if is_vanilla:
+                version_id = info['minecraft_version']
+                loader = None
+            else:
+                loader = minecraft_launcher_lib.mod_loader.get_mod_loader(info['modloader'])
+                version_id = loader.get_installed_version(
+                    info['minecraft_version'], info['modloader_version']
+                )
+
             version_path = os.path.join(game_dir, "versions", version_id)
             if not only_modpack:
-                # 1. Minecraft & Runtime (with Retry Logic for [Errno 13] Permission denied)
                 if not os.path.exists(version_path) or force_update:
                     report_callback("Установка Minecraft...", 10)
                     max_retries = 3
                     for attempt in range(max_retries):
                         try:
-                            minecraft_launcher_lib.install.install_minecraft_version(info['minecraft_version'], game_dir)
-                            # If success, break the retry loop
+                            minecraft_launcher_lib.install.install_minecraft_version(
+                                info['minecraft_version'], game_dir
+                            )
                             break
                         except PermissionError as pe:
                             if attempt < max_retries - 1:
-                                report_callback(f"Ожидание доступа (попытка {attempt+1}/{max_retries})...", 20)
-                                time.sleep(1.5) # Wait for antivirus/system lock
+                                report_callback(
+                                    f"Ожидание доступа (попытка {attempt + 1}/{max_retries})...", 20
+                                )
+                                time.sleep(1.5)
                             else:
-                                # Final failure suggest fix
                                 err_msg = str(pe)
                                 if "Permission denied" in err_msg or "WinError 5" in err_msg:
-                                    report_callback("ОШИБКА ДОСТУПА: Попробуйте сменить папку игры в Настройках на путь без русских букв (например, C:\\Games\\Ksu).", 0)
+                                    report_callback(
+                                        "ОШИБКА ДОСТУПА: смените папку игры на путь без русских букв "
+                                        "(например, C:\\Games\\Ksu).", 0
+                                    )
                                     return
-                                raise pe
-                # 2. Install modloader (Smart Start Skip)
-                    # Java path
-                    modloader_flag = False
+                                raise
+
+                if not is_vanilla and (not os.path.exists(version_path) or force_update):
+                    report_callback("Установка загрузчика...", 40)
                     dummy_opts = minecraft_launcher_lib.utils.generate_test_options()
                     try:
-                        vm = minecraft_launcher_lib.command.get_minecraft_command(info['minecraft_version'], game_dir, dummy_opts)
-                        java_path = vm[0]
-                    except: java_path = "java"
+                        java_path = minecraft_launcher_lib.command.get_minecraft_command(
+                            info['minecraft_version'], game_dir, dummy_opts
+                        )[0]
+                    except Exception:
+                        java_path = "java"
 
-                    # SMART PATCH for NeoForge Mirror (Fat Installer from Google Drive)
+                    modloader_flag = self.settings.get("install_method") != "mirror"
                     if self.settings.get("install_method") == "mirror":
-                        if info['modloader-id']:
+                        installer_id = info.get('modloader-id', '')
+                        if installer_id:
                             try:
-                                # Apply the custom install method to the loader instance
                                 if info['modloader'] == 'neoforge':
-                                    self.mirror_install_neoforge(game_dir, report_callback, fat_installer_id=info['modloader-id'], java=java_path)
-                                if info['modloader'] == 'forge':
-                                    self.mirror_install_forge(game_dir, report_callback, fat_installer_id=info['modloader-id'], java=java_path, info=info)
-                                print("DEBUG: Custom Fat Installer logic applied for NeoForge")
+                                    self.mirror_install_neoforge(
+                                        game_dir, report_callback, installer_id, java_path
+                                    )
+                                elif info['modloader'] == 'forge':
+                                    self.mirror_install_forge(
+                                        game_dir, report_callback, installer_id, java_path, info
+                                    )
+                                print("DEBUG: Custom Fat Installer logic applied")
                             except Exception as patch_err:
                                 modloader_flag = True
-                                print(f"DEBUG: Failed to apply fat installer patch: {patch_err}")
+                                print(f"DEBUG: Mirror installer failed: {patch_err}")
                         else:
-                            report_callback("Зеркало отсутствует, пробуем как обычно", 35)
+                            report_callback("Зеркало отсутствует, используем обычную установку", 35)
                             modloader_flag = True
-                    else:
-                        modloader_flag = True
 
-                    # Default installation
                     if modloader_flag:
-                        report_callback("Установка загрузчика...", 40)
-                        loader.install(info['minecraft_version'], game_dir, loader_version=info['modloader_version'], java=java_path)
-                else:
+                        loader.install(
+                            info['minecraft_version'], game_dir,
+                            loader_version=info['modloader_version'], java=java_path
+                        )
+                elif os.path.exists(version_path):
                     report_callback("Найден готовый клиент...", 40)
             else:
                 report_callback("Подготовка к обновлению модпака...", 20)
 
-            # 3. Modpack (Smart Start Skip)
             mods_dir = os.path.join(game_dir, "mods")
-            if not os.path.exists(mods_dir) or not os.listdir(mods_dir) or force_update:
+            if info.get('id_archive') and (
+                not os.path.exists(mods_dir) or not os.listdir(mods_dir) or force_update
+            ):
                 self._download_modpack(info, game_dir, report_callback)
             else:
                 report_callback("Клиент готов...", 80)
-            # 4. Servers entry
-            if info['serv_entry']:
+
+            if info.get('serv_entry'):
                 self.add_server_to_list(game_dir, version_name, info['serv_entry'])
                 report_callback("Загрузка серверов...", 90)
-            # 5. Launch
+
             report_callback("Запуск игры!", 100)
             options = {
                 "username": self.current_user["username"] if self.current_user else "TestUser",
                 "uuid": self.current_user["uuid"] if self.current_user else str(uuid.uuid4()),
                 "token": self.current_user["access_token"] if self.current_user else "token",
-                "jvmArguments": [f"-javaagent:{self.authlib_injector}={AUTHLIB_URL}", "-Dauthlibinjector.noLogFile", f"-Xmx{self.settings.get('ram', 4096)}M"] if self.current_user else []
+                "jvmArguments": [
+                    f"-javaagent:{self.authlib_injector}={AUTHLIB_URL}",
+                    "-Dauthlibinjector.noLogFile",
+                    f"-Xmx{self.settings.get('ram', 4096)}M"
+                ] if self.current_user else []
             }
-            # Формирование команды запуска майна
-            # warning указывает на то что переменная может быть не проинициализирована
             cmd = minecraft_launcher_lib.command.get_minecraft_command(version_id, game_dir, options)
             proc = subprocess.Popen(cmd, cwd=game_dir, creationflags=subprocess.CREATE_NO_WINDOW)
             threading.Thread(target=lambda: proc.wait(), daemon=True).start()
@@ -536,33 +557,56 @@ class LauncherAPI:
 
     # Получение списка версий с облака или из сохранённого файла конфигурации
     def get_versions_list(self):
+        # Всегда показываем ровно три целевые версии. Если таблица модпаков
+        # недоступна или в ней нет нужной версии, предлагаем чистую vanilla-установку.
+        target_versions = ("1.16.5", "1.21.4", "1.21.11")
+        rows_by_version = {}
+
         try:
-            with urllib.request.urlopen(VERSIONS_URL) as response:
-                content = response.read().decode('utf-8')
-                csv_reader = csv.reader(content.splitlines())
-                data = list(csv_reader)
-                flag = True
-                for row in data:
-                    if flag:
-                        flag = False
-                    else:
-                        minecraft_version = row[2] if len(row) > 2 and self.notnaV(row[2]) else '1.21.1'
-                        if minecraft_version not in ALLOWED_MINECRAFT_VERSIONS:
-                            continue
-                        v_info = {
-                            'name': str(row[0]),
-                            'modloader': row[1] if self.notnaV(row[1]) else 'neoforge',
-                            'minecraft_version': minecraft_version,
-                            'modloader_version': row[3] if self.notnaV(row[3]) else '21.1.221',
-                            'id_archive': row[4] if self.notnaV(row[4]) else '',
-                            'serv_entry': row[5] if self.notnaV(row[5]) else '',
-                            'modloader-id': row[6] if self.notnaV(row[6]) else ''
-                        }
-                        self.versions_data.append(v_info)
-                self.save_versions_file({}, self.versions_data, self.versions_file)
-            return self.versions_data
-        except:
-            return self.load_versions_file(self.versions_file)
+            with urllib.request.urlopen(VERSIONS_URL, timeout=15) as response:
+                content = response.read().decode('utf-8-sig')
+                rows = list(csv.reader(content.splitlines()))
+            for row in rows[1:]:
+                if len(row) < 3:
+                    continue
+                mc_version = row[2].strip() if self.notnaV(row[2]) else ""
+                if mc_version in target_versions and mc_version not in rows_by_version:
+                    rows_by_version[mc_version] = {
+                        'name': str(row[0]).strip() or f"Minecraft {mc_version}",
+                        'modloader': row[1].strip().lower() if self.notnaV(row[1]) else 'neoforge',
+                        'minecraft_version': mc_version,
+                        'modloader_version': row[3].strip() if len(row) > 3 and self.notnaV(row[3]) else '21.1.221',
+                        'id_archive': row[4].strip() if len(row) > 4 and self.notnaV(row[4]) else '',
+                        'serv_entry': row[5].strip() if len(row) > 5 and self.notnaV(row[5]) else '',
+                        'modloader-id': row[6].strip() if len(row) > 6 and self.notnaV(row[6]) else ''
+                    }
+        except Exception as e:
+            print(f"Не удалось загрузить список сборок: {e}")
+            cached = self.load_versions_file(self.versions_file)
+            if isinstance(cached, list):
+                for item in cached:
+                    mc_version = item.get('minecraft_version')
+                    if mc_version in target_versions and mc_version not in rows_by_version:
+                        rows_by_version[mc_version] = item
+
+        versions = []
+        for mc_version in target_versions:
+            item = rows_by_version.get(mc_version)
+            if item is None:
+                item = {
+                    'name': f"Minecraft {mc_version}",
+                    'modloader': 'vanilla',
+                    'minecraft_version': mc_version,
+                    'modloader_version': '',
+                    'id_archive': '',
+                    'serv_entry': '',
+                    'modloader-id': ''
+                }
+            versions.append(item)
+
+        self.versions_data = versions
+        self.save_versions_file({}, self.versions_data, self.versions_file)
+        return self.versions_data
 
 
     def notnaV(self, value):
