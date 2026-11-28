@@ -128,6 +128,7 @@ loginBtn.addEventListener('click', async () => {
     if (result.success) {
         add_log(`Вход выполнен: ${result.username}`);
         loginOverlay.classList.add('hidden');
+        refreshSavedAccounts();
         statusText.textContent = `Привет, ${result.username}!`;
         loginBtn.textContent = 'ВОЙТИ';
         loginBtn.style.opacity = '1';
