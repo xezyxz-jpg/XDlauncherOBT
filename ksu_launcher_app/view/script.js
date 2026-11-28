@@ -77,6 +77,7 @@ function initCustomSelect() {
                 opt.classList.add('selected');
                 triggerText.textContent = opt.textContent;
                 modpackName = version.name;
+                document.querySelectorAll('.version-tile').forEach(tile => tile.classList.toggle('selected', tile.dataset.versionName === modpackName));
                 eel.save_settings({ selected_version: version.name });
                 select.classList.remove('open');
                 add_log(`Версия выбрана: ${version.name}`);
@@ -473,6 +474,18 @@ async function loadVersions(settings) {
         }
         const savedVersion = settings.selected_version || null;
         wrapper._setOptions(versions, savedVersion);
+        const tiles = document.querySelectorAll('.version-tile');
+        function syncTiles() {
+            tiles.forEach(tile => tile.classList.toggle('selected', tile.dataset.versionName === modpackName));
+        }
+        tiles.forEach(tile => {
+            tile.addEventListener('click', () => {
+                const option = Array.from(document.querySelectorAll('#custom-version-options .custom-option')).find(item => item.dataset.value === tile.dataset.versionName);
+                if (option) option.click();
+                syncTiles();
+            });
+        });
+        syncTiles();
         console.log(`Loaded ${versions.length} versions`);
     } catch (error) {
         console.error('Ошибка загрузки версий:', error);
