@@ -208,7 +208,6 @@ async function init() {
     loadVersions(settings); // Pre-load versions in background
     refreshSavedAccounts();
     const autoToggle=document.getElementById('auto-update-toggle'); if(autoToggle) autoToggle.checked=settings.auto_update!==false;
-    const closeToggle=document.getElementById('close-on-launch-toggle'); if(closeToggle) closeToggle.checked=!!settings.close_on_launch;
     const fullscreenToggle=document.getElementById('fullscreen-toggle'); if(fullscreenToggle) fullscreenToggle.checked=!!settings.fullscreen;
     const jvmInput=document.getElementById('jvm-args-input'); if(jvmInput) jvmInput.value=settings.jvm_args||'';
     if(settings.auto_update!==false) setTimeout(checkLauncherUpdates,1800);
@@ -625,7 +624,6 @@ document.getElementById('install-update-btn')?.addEventListener('click',async()=
 document.getElementById('auto-update-toggle')?.addEventListener('change',e=>eel.save_settings({auto_update:e.target.checked}));
 document.getElementById('save-advanced-settings-btn')?.addEventListener('click',()=>{
     eel.save_settings({
-        close_on_launch:document.getElementById('close-on-launch-toggle').checked,
         fullscreen:document.getElementById('fullscreen-toggle').checked,
         jvm_args:document.getElementById('jvm-args-input').value.trim()
     });
