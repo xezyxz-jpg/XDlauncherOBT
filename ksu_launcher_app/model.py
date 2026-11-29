@@ -1121,6 +1121,22 @@ class LauncherAPI:
             params={"user_low":"eq."+a,"user_high":"eq."+b})
         return {"success": not bool(error), "error": error.get("error") if error else None}
 
+    def set_xd_coordinate_sharing(self, enabled):
+        enabled = bool(enabled)
+        self.save_settings({"share_coordinates": enabled})
+        me, error = self._xd_request("GET", "/auth/v1/user")
+        if error:
+            return {"success": False, "error": error["error"]}
+        _, error = self._xd_request("PATCH", "/rest/v1/player_presence",
+            payload={"share_coordinates": enabled},
+            params={"user_id": "eq." + me["id"]})
+        if error:
+            return {"success": False, "error": error["error"]}
+        if not enabled:
+            self._xd_request("DELETE", "/rest/v1/player_coordinates",
+                params={"user_id": "eq." + me["id"]})
+        return {"success": True, "share_coordinates": enabled}
+
     def update_xd_presence(self, is_online=True, server_name=None, server_address=None, minecraft_version=None,
                            x=None, y=None, z=None, share_coordinates=False):
         me, error = self._xd_request("GET", "/auth/v1/user")
@@ -1134,9 +1150,11 @@ class LauncherAPI:
             "share_coordinates":bool(share_coordinates) if is_online else False,"last_seen":stamp,"expires_at":expiry}
         existing, _ = self._xd_request("GET", "/rest/v1/player_presence",
             params={"select":"user_id","user_id":"eq."+me["id"],"limit":"1"})
-        if is_online and not any((server_name, server_address, minecraft_version)):
+        if is_online and not any((server_name, server_address)):
             heartbeat = {"is_online":True,"share_coordinates":bool(share_coordinates),
                 "last_seen":stamp,"expires_at":expiry}
+            if minecraft_version is not None:
+                heartbeat["minecraft_version"] = minecraft_version
             if existing:
                 _, error = self._xd_request("PATCH", "/rest/v1/player_presence",
                     payload=heartbeat, params={"user_id":"eq."+me["id"]})
