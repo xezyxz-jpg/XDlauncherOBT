@@ -19,6 +19,8 @@
             <button class="nav-btn active" data-target="home-screen"><span class="nav-icon">⌂</span><span>Главная</span></button>
             <button class="nav-btn" data-target="skin-screen"><span class="nav-icon">♧</span><span>Редактор скинов</span></button>
             <button class="nav-btn" data-target="mods-screen"><span class="nav-icon">▦</span><span>Моды</span></button>
+            <button class="nav-btn" data-target="events-screen"><span class="nav-icon">◷</span><span>Ивенты</span></button>
+            <button class="nav-btn" data-target="friends-screen"><span class="nav-icon">♧</span><span>Друзья</span></button>
             <button class="nav-btn" data-target="rp-screen"><span class="nav-icon">◇</span><span>Контент</span></button>
             <button class="nav-btn" data-target="settings-screen"><span class="nav-icon">⚙</span><span>Настройки</span></button>
         </div>
@@ -190,6 +192,63 @@
             </div>
             <div id="mods-list" class="mods-list">
                 <div class="status-msg">Загрузка модов...</div>
+            </div>
+        </section>
+
+        <!-- Server Events & Mines -->
+        <section id="events-screen" class="screen">
+            <div class="screen-header">
+                <div class="header-left"><h2>Ивенты и автошахты</h2></div>
+                <button id="refresh-server-data" class="secondary-btn">↻ Обновить данные</button>
+            </div>
+            <p class="setting-help server-intro">Мониторинг игровых событий и шахт HolyWorld и FunTime. Данные загружаются из публичных источников серверов.</p>
+            <div class="server-dashboard">
+                <div class="server-card glass">
+                    <div class="server-card-head">
+                        <div><span class="server-eyebrow">ПУБЛИЧНЫЙ API</span><h3>HolyWorld</h3></div>
+                        <span id="holyworld-status" class="server-status">Ожидание</span>
+                    </div>
+                    <div class="server-card-actions">
+                        <a href="https://holyworld.me" target="_blank" rel="noopener">Сайт HolyWorld ↗</a>
+                        <a href="https://api.holyworld.me/v1/events" target="_blank" rel="noopener">API событий ↗</a>
+                    </div>
+                    <div class="server-section-title"><b>Игровые события</b><span id="holyworld-event-count">—</span></div>
+                    <div id="holyworld-events-list" class="server-event-list"><div class="status-msg">Нажми «Обновить данные»</div></div>
+                    <p id="holyworld-mines-note" class="server-note">Отдельный открытый источник таймеров автошахт пока не подтверждён.</p>
+                </div>
+                <div class="server-card glass">
+                    <div class="server-card-head">
+                        <div><span class="server-eyebrow">ОФИЦИАЛЬНЫЙ МОНИТОРИНГ</span><h3>FunTime</h3></div>
+                        <span class="server-status server-status-live">Веб-мониторинг</span>
+                    </div>
+                    <div class="server-frame-tabs">
+                        <button class="sub-tab" data-funtime-view="events">Ивенты</button>
+                        <button class="sub-tab active" data-funtime-view="mines">Автошахты</button>
+                    </div>
+                    <div class="server-frame-wrap">
+                        <iframe id="funtime-events-frame" title="FunTime events" data-url="https://funtime.me/events" src="https://funtime.me/events" loading="lazy" referrerpolicy="no-referrer" class="hidden"></iframe>
+                        <iframe id="funtime-mines-frame" title="FunTime auto mines" data-url="https://funtime.me/mines" src="https://funtime.me/mines" loading="lazy" referrerpolicy="no-referrer"></iframe>
+                    </div>
+                    <div class="server-card-actions">
+                        <a href="https://funtime.me/events" target="_blank" rel="noopener">Открыть ивенты ↗</a>
+                        <a href="https://funtime.me/mines" target="_blank" rel="noopener">Открыть шахты ↗</a>
+                    </div>
+                    <p class="server-note">Источник: FunTime.me. Если сайт запрещает встраивание, открой нужный мониторинг по ссылкам выше.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Friends -->
+        <section id="friends-screen" class="screen">
+            <div class="screen-header"><div class="header-left"><h2>Друзья XD</h2></div></div>
+            <div class="friends-card glass">
+                <div class="friends-card-head"><div><h3>Твой список игроков</h3><p>Добавляй Minecraft-ники друзей, которые используют XDlauncher.</p></div><span class="friends-count" id="friends-count">0</span></div>
+                <div class="friend-add-row">
+                    <input id="friend-nick-input" type="text" maxlength="16" placeholder="Ник Minecraft">
+                    <button id="friend-add-btn" class="primary-btn">+ Добавить</button>
+                </div>
+                <div id="friends-presence-note" class="friends-info">Список друзей сохраняется в лаунчере. Онлайн-статусы между разными компьютерами появятся после подключения общего сервера присутствия.</div>
+                <div id="friends-list" class="friends-list"><div class="status-msg">Загрузка списка...</div></div>
             </div>
         </section>
 
