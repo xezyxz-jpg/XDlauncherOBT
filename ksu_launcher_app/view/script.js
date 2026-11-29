@@ -102,6 +102,9 @@ playBtn.addEventListener('click', async () => {
         coordinateConsent.checked = settings.share_coordinates === true;
         coordinateConsent.addEventListener('change', () => {
             eel.save_settings({ share_coordinates: coordinateConsent.checked });
+            eel.set_xd_coordinate_sharing(coordinateConsent.checked)().then(result => {
+                if (!result?.success && result?.error) add_log('Не удалось применить приватность: ' + result.error);
+            });
             add_log(coordinateConsent.checked
                 ? 'Разрешён показ координат друзьям (только если XD Fabric-мод отправляет координаты).'
                 : 'Показ координат друзьям отключён.');
