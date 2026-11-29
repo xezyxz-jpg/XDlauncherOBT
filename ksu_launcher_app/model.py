@@ -789,7 +789,7 @@ class LauncherAPI:
         try:
             encoded = str(data_url or "").split(",", 1)[-1]
             raw = base64.b64decode(encoded, validate=True)
-            if len(raw) > 5 * 1024 * 1024 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+            if len(raw) > 5 * 1024 * 1024 or raw[:8] != b"\x89PNG\r\n\x1a\n":
                 raise ValueError("Нужен корректный PNG-файл размером до 5 МБ.")
             width, height = struct.unpack(">II", raw[16:24])
             if (width, height) != (64, 64):
@@ -812,7 +812,7 @@ class LauncherAPI:
                 return {"success": False, "error": "Косметику можно импортировать в формате PNG."}
             encoded = str(data_url or "").split(",", 1)[-1]
             raw = base64.b64decode(encoded, validate=True)
-            if len(raw) > 10 * 1024 * 1024 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+            if len(raw) > 10 * 1024 * 1024 or raw[:8] != b"\x89PNG\r\n\x1a\n":
                 return {"success": False, "error": "Нужен корректный PNG-файл размером до 10 МБ."}
             if len(raw) < 24:
                 return {"success": False, "error": "PNG-файл повреждён."}
