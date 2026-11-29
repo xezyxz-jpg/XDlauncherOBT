@@ -75,11 +75,12 @@
                     </div>
                     </div>
                     <div class="skin-actions">
-                        <label class="secondary-btn skin-file-label" for="skin-import">Открыть PNG</label>
+                        <label class="secondary-btn skin-file-label" for="skin-import">Импортировать скин PNG</label>
                         <input id="skin-import" type="file" accept="image/png" hidden>
+                        <button id="skin-save-library" class="secondary-btn">Сохранить в библиотеку</button>
                         <button id="skin-export" class="primary-btn">Скачать PNG</button>
                     </div>
-                    <p class="skin-hint">Импортируй готовый скин 64×64 или нарисуй свой пиксельный дизайн.</p>
+                    <p class="skin-hint">Скин Minecraft должен быть PNG 64×64. Импортированные скины можно сохранять в библиотеке лаунчера.</p>
                 </div>
                 <div class="skin-tools-card glass">
                     <h3>Инструменты</h3>
@@ -93,7 +94,13 @@
                     <div class="skin-divider"></div>
                     <h3>Подсказка</h3>
                     <p class="skin-hint">Каждый пиксель холста соответствует одному пикселю текстуры. Сохрани PNG и загрузи его в профиль своего Minecraft-аккаунта.</p>
-                    <p class="skin-note">Редактор создаёт файл скина. Прямая отправка на Ely.by пока не подключена.</p>
+                    <div class="skin-divider"></div>
+                    <h3>Моя косметика</h3>
+                    <p class="skin-hint">Импортируй PNG-текстуры плащей, крыльев и других украшений в локальную библиотеку.</p>
+                    <label class="secondary-btn skin-file-label skin-wide-btn" for="cosmetic-import">Импортировать косметику PNG</label>
+                    <input id="cosmetic-import" type="file" accept="image/png" hidden>
+                    <div id="cosmetics-list" class="skin-note">Загружаем библиотеку косметики...</div>
+                    <p class="skin-note">Файлы сохраняются на компьютере. Для отображения косметики в самой игре потребуется совместимый Fabric-мод.</p>
                 </div>
             </div>
         </section>
@@ -278,16 +285,19 @@
         <!-- Profile / Login (Optional overlay or separate screen) -->
         <div id="login-overlay" class="overlay glass hidden square">
             <div class="login-card glass">
-                <h2>Авторизация</h2>
-                <p>Используйте данные Ely.by</p>
-                <input type="text" id="email-input" placeholder="Email">
+                <h2>Вход в XDlauncher</h2>
+                <p>Войди через Ely.by или просто укажи ник для офлайн-режима.</p>
+                <input type="text" id="offline-nickname-input" placeholder="Твой Minecraft-ник" maxlength="16" autocomplete="off">
+                <button id="offline-login-btn" class="primary-btn">ИГРАТЬ ПО НИКУ (ОФЛАЙН)</button>
+                <div class="skin-divider"></div>
+                <p>Или войди через Ely.by для серверов с онлайн-авторизацией.</p>
+                <input type="text" id="email-input" placeholder="Email Ely.by">
                 <input type="password" id="pass-input" placeholder="Пароль">
-                <input type="text" id="totp-input" placeholder="2FA Код (если нет - оставьте пустым)">
-                <button id="login-btn" class="primary-btn">ВОЙТИ</button>
+                <input type="text" id="totp-input" placeholder="2FA код (если включён)">
+                <button id="login-btn" class="primary-btn">ВОЙТИ ЧЕРЕЗ ELY.BY</button>
                 <div class="login-links">
-                    <a href="#" id="reg-link">Регистрация</a>
+                    <a href="#" id="reg-link">Регистрация Ely.by</a>
                 </div>
-                <button id="login-skip-btn" class="primary-btn">ПОЗЖЕ</button>
             </div>
         </div>
     </main>
