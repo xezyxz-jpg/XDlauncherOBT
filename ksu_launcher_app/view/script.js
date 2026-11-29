@@ -709,7 +709,7 @@ document.getElementById('add-mod-btn')?.addEventListener('click', async () => {
     const res = await eel.add_user_mod(path, modpackName)();
     btn.textContent = '+ Добавить мод'; btn.style.opacity = '1';
     if (res.success) {
-        add_log(`Мод добавлен: ${res.filename}`);
+        add_log(`Мод добавлен: ${res.filename} для Minecraft ${res.minecraft_version || 'выбранного профиля'}`);
         await loadMods();
     } else {
         add_log(`Ошибка: ${res.error}`);
@@ -724,6 +724,189 @@ navBtns.forEach(btn => {
         }
     });
 });
+
+// Server monitoring: HolyWorld public events + official FunTime pages.
+async function loadHolyWorldEvents() {
+    const list = document.getElementById('holyworld-events-list');
+    const status = document.getElementById('holyworld-status');
+    const count = document.getElementById('holyworld-event-count');
+    const minesNote = document.getElementById('holyworld-mines-note');
+    if (!list) return;
+
+    list.innerHTML = '<div class="status-msg">Синхронизация с HolyWorld...</div>';
+    if (status) status.textContent = 'Обновление';
+    try {
+        const result = await eel.get_holyworld_events()();
+        if (!result || !result.success) {
+            throw new Error(result?.error || 'Источник пока недоступен');
+        }
+        const events = Array.isArray(result.events) ? result.events : [];
+        const servers = result.servers || {};
+        if (count) count.textContent = String(events.length);
+        if (status) status.textContent = 'Подключено';
+        if (minesNote && result.mines_note) minesNote.textContent = result.mines_note;
+        list.innerHTML = '';
+
+        if (!events.length) {
+            list.innerHTML = '<div class="friend-empty">Сейчас API не вернул активных событий.</div>';
+            return;
+        }
+
+        const pick = (obj, keys) => {
+            for (const key of keys) {
+                const value = obj && obj[key];
+                if (value !== undefined && value !== null && value !== '') {
+                    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+                }
+            }
+            return '';
+        };
+
+        events.forEach(event => {
+            const item = typeof event === 'string' ? { name: event } : (event || {});
+            const title = pick(item, ['name', 'title', 'event', 'type', 'id']) || 'Игровое событие';
+            const serverId = pick(item, ['server', 'server_id', 'serverId', 'server_name', 'serverName']);
+            const serverName = servers[serverId] || serverId;
+            const statusText = pick(item, ['status', 'phase', 'state', 'time_left', 'timeSecondsLeft']);
+            const loot = pick(item, ['loot', 'reward', 'rarity']);
+            const coordinates = pick(item, ['coordinates', 'coords', 'position']);
+            const card = document.createElement('div');
+            card.className = 'server-event';
+            const heading = document.createElement('div');
+            heading.className = 'server-event-title';
+            heading.textContent = title;
+            const meta = document.createElement('div');
+            meta.className = 'server-event-meta';
+            const details = [];
+            if (serverName) details.push('Сервер: ' + serverName);
+            if (statusText) details.push('Статус: ' + statusText);
+            if (loot) details.push('Награда: ' + loot);
+            if (coordinates) details.push('Координаты: ' + coordinates);
+            meta.textContent = details.join(' • ') || 'Детали события доступны в API';
+            card.append(heading, meta);
+            list.appendChild(card);
+        });
+    } catch (error) {
+        if (status) status.textContent = 'Нет связи';
+        if (count) count.textContent = '—';
+        list.innerHTML = '';
+        const msg = document.createElement('div');
+        msg.className = 'friend-empty';
+        msg.textContent = 'Не удалось получить события: ' + (error?.message || error);
+        list.appendChild(msg);
+    }
+}
+
+function setFunTimeView(view) {
+    const eventsFrame = document.getElementById('funtime-events-frame');
+    const minesFrame = document.getElementById('funtime-mines-frame');
+    document.querySelectorAll('[data-funtime-view]').forEach(button => {
+        button.classList.toggle('active', button.dataset.funtimeView === view);
+    });
+    if (eventsFrame) eventsFrame.classList.toggle('hidden', view !== 'events');
+    if (minesFrame) minesFrame.classList.toggle('hidden', view !== 'mines');
+}
+
+document.querySelectorAll('[data-funtime-view]').forEach(button => {
+    button.addEventListener('click', () => setFunTimeView(button.dataset.funtimeView));
+});
+
+const refreshServerButton = document.getElementById('refresh-server-data');
+if (refreshServerButton) {
+    refreshServerButton.addEventListener('click', async () => {
+        refreshServerButton.disabled = true;
+        refreshServerButton.textContent = 'Обновление...';
+        await loadHolyWorldEvents();
+        const activeView = document.querySelector('[data-funtime-view].active')?.dataset.funtimeView || 'mines';
+        const frame = document.getElementById(activeView === 'events' ? 'funtime-events-frame' : 'funtime-mines-frame');
+        if (frame && frame.dataset.url) frame.src = frame.dataset.url + '?xd_refresh=' + Date.now();
+        refreshServerButton.disabled = false;
+        refreshServerButton.textContent = '↻ Обновить данные';
+    });
+}
+
+async function loadFriends() {
+    const list = document.getElementById('friends-list');
+    const note = document.getElementById('friends-presence-note');
+    const count = document.getElementById('friends-count');
+    if (!list) return;
+    try {
+        const result = await eel.get_friends()();
+        if (!result || !result.success) throw new Error(result?.error || 'Не удалось загрузить список');
+        if (note && result.presence_note) note.textContent = result.presence_note;
+        const friends = Array.isArray(result.friends) ? result.friends : [];
+        if (count) count.textContent = String(friends.length);
+        list.innerHTML = '';
+        if (!friends.length) {
+            list.innerHTML = '<div class="friend-empty">Пока нет друзей. Добавь ник выше.</div>';
+            return;
+        }
+        friends.forEach(username => {
+            const row = document.createElement('div');
+            row.className = 'friend-row';
+            const avatar = document.createElement('div');
+            avatar.className = 'friend-avatar';
+            avatar.textContent = username.slice(0, 1).toUpperCase();
+            const details = document.createElement('div');
+            details.className = 'friend-details';
+            const name = document.createElement('div');
+            name.className = 'friend-name';
+            name.textContent = username;
+            const state = document.createElement('div');
+            state.className = 'friend-status';
+            state.textContent = 'Статус не синхронизирован';
+            details.append(name, state);
+            const remove = document.createElement('button');
+            remove.className = 'friend-remove';
+            remove.textContent = 'Удалить';
+            remove.addEventListener('click', async () => {
+                remove.disabled = true;
+                const response = await eel.remove_friend(username)();
+                if (response?.success) loadFriends();
+                else remove.disabled = false;
+            });
+            row.append(avatar, details, remove);
+            list.appendChild(row);
+        });
+    } catch (error) {
+        list.textContent = 'Ошибка: ' + (error?.message || error);
+    }
+}
+
+const addFriendButton = document.getElementById('friend-add-btn');
+const friendNickInput = document.getElementById('friend-nick-input');
+if (addFriendButton && friendNickInput) {
+    addFriendButton.addEventListener('click', async () => {
+        const username = friendNickInput.value.trim();
+        if (!username) return;
+        addFriendButton.disabled = true;
+        const result = await eel.add_friend(username)();
+        addFriendButton.disabled = false;
+        if (result?.success) {
+            friendNickInput.value = '';
+            add_log('Друг добавлен: ' + username);
+            await loadFriends();
+        } else {
+            alert(result?.error || 'Не удалось добавить друга');
+        }
+    });
+    friendNickInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') addFriendButton.click();
+    });
+}
+
+navBtns.forEach(button => {
+    button.addEventListener('click', () => {
+        const target = button.dataset.target;
+        if (target === 'events-screen') loadHolyWorldEvents();
+        if (target === 'friends-screen') loadFriends();
+    });
+});
+
+setInterval(() => {
+    const eventsScreen = document.getElementById('events-screen');
+    if (eventsScreen?.classList.contains('active')) loadHolyWorldEvents();
+}, 30000);
 
 // 64x64 Minecraft skin texture editor (local PNG import/export)
 (() => {
