@@ -1117,8 +1117,21 @@ class LauncherAPI:
         payload = {"user_id":me["id"],"is_online":bool(is_online),"server_name":server_name if is_online else None,
             "server_address":server_address if is_online else None,"minecraft_version":minecraft_version if is_online else None,
             "share_coordinates":bool(share_coordinates) if is_online else False,"last_seen":stamp,"expires_at":expiry}
-        _, error = self._xd_request("POST", "/rest/v1/player_presence", payload=payload,
-            params={"on_conflict":"user_id"}, prefer="resolution=merge-duplicates,return=minimal")
+        existing, _ = self._xd_request("GET", "/rest/v1/player_presence",
+            params={"select":"user_id","user_id":"eq."+me["id"],"limit":"1"})
+        if is_online and not any((server_name, server_address, minecraft_version)):
+            heartbeat = {"is_online":True,"share_coordinates":bool(share_coordinates),
+                "last_seen":stamp,"expires_at":expiry}
+            if existing:
+                _, error = self._xd_request("PATCH", "/rest/v1/player_presence",
+                    payload=heartbeat, params={"user_id":"eq."+me["id"]})
+            else:
+                _, error = self._xd_request("POST", "/rest/v1/player_presence",
+                    payload=payload, params={"on_conflict":"user_id"},
+                    prefer="resolution=merge-duplicates,return=minimal")
+        else:
+            _, error = self._xd_request("POST", "/rest/v1/player_presence", payload=payload,
+                params={"on_conflict":"user_id"}, prefer="resolution=merge-duplicates,return=minimal")
         if error: return {"success":False,"error":error["error"]}
         if is_online and share_coordinates and all(v is not None for v in (x,y,z)):
             _, error = self._xd_request("POST", "/rest/v1/player_coordinates",
