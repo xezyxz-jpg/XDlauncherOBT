@@ -90,6 +90,7 @@ jobs:
             --name XDlauncher `
             --paths "." `
             --collect-all eel `
+            --collect-all keyring `
             --hidden-import model `
             --hidden-import controller `
             --add-data "view;view" `
