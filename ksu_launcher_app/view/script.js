@@ -571,6 +571,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 init();
+refreshXdAccountStatus();
 
 
 /* Account switching */
@@ -876,6 +877,68 @@ if (refreshServerButton) {
     });
 }
 
+// XD Cloud account controls. Minecraft authentication remains separate.
+const xdEmailInput = document.getElementById('xd-email-input');
+const xdPasswordInput = document.getElementById('xd-password-input');
+const xdUsernameInput = document.getElementById('xd-username-input');
+const xdAccountStatus = document.getElementById('xd-account-status');
+const xdLogoutButton = document.getElementById('xd-logout-btn');
+function setXdAccountStatus(message, loggedIn=false) {
+    if (xdAccountStatus) xdAccountStatus.textContent = message;
+    if (xdLogoutButton) xdLogoutButton.classList.toggle('hidden', !loggedIn);
+}
+async function refreshXdAccountStatus() {
+    try {
+        const result = await eel.xd_social_status()();
+        if (result?.logged_in) {
+            setXdAccountStatus('Вошёл как ' + (result.username || result.email || 'XD-пользователь') + '. Синхронизация друзей включена.', true);
+            return true;
+        }
+        setXdAccountStatus('Войди или зарегистрируй XD-аккаунт. Minecraft-аккаунт Ely.by/офлайн остаётся отдельным.', false);
+        return false;
+    } catch (error) {
+        setXdAccountStatus('Не удалось проверить XD-аккаунт: ' + (error?.message || error), false);
+        return false;
+    }
+}
+document.getElementById('xd-register-btn')?.addEventListener('click', async () => {
+    const email = xdEmailInput?.value.trim();
+    const password = xdPasswordInput?.value || '';
+    const username = xdUsernameInput?.value.trim();
+    if (!email || !password || !username) { alert('Заполни ник XD, email и пароль.'); return; }
+    const button = document.getElementById('xd-register-btn');
+    button.disabled = true;
+    const result = await eel.xd_social_register(email, password, username)();
+    button.disabled = false;
+    if (result?.success) {
+        if (result.confirmation_required) {
+            setXdAccountStatus(result.message || 'Проверь email и подтверди регистрацию.');
+            alert(result.message || 'Проверь email для подтверждения регистрации.');
+        } else {
+            setXdAccountStatus('XD-аккаунт создан: ' + result.username, true);
+            await loadFriends();
+        }
+    } else alert(result?.error || 'Не удалось создать XD-аккаунт.');
+});
+document.getElementById('xd-login-btn')?.addEventListener('click', async () => {
+    const email = xdEmailInput?.value.trim();
+    const password = xdPasswordInput?.value || '';
+    if (!email || !password) { alert('Введи email и пароль XD-аккаунта.'); return; }
+    const button = document.getElementById('xd-login-btn');
+    button.disabled = true;
+    const result = await eel.xd_social_login(email, password)();
+    button.disabled = false;
+    if (result?.success) {
+        setXdAccountStatus('Вошёл как ' + (result.username || email) + '. Синхронизация включена.', true);
+        await loadFriends();
+    } else alert(result?.error || 'Не удалось войти.');
+});
+xdLogoutButton?.addEventListener('click', async () => {
+    await eel.xd_social_logout()();
+    setXdAccountStatus('Выход выполнен. Для синхронизации войди снова.', false);
+    await loadFriends();
+});
+
 async function loadFriends() {
     const list = document.getElementById('friends-list');
     const note = document.getElementById('friends-presence-note');
@@ -886,26 +949,64 @@ async function loadFriends() {
         if (!result || !result.success) throw new Error(result?.error || 'Не удалось загрузить список');
         if (note && result.presence_note) note.textContent = result.presence_note;
         const friends = Array.isArray(result.friends) ? result.friends : [];
+        const requests = Array.isArray(result.requests) ? result.requests : [];
         if (count) count.textContent = String(friends.length);
         list.innerHTML = '';
-        if (!friends.length) {
-            list.innerHTML = '<div class="friend-empty">Пока нет друзей. Добавь ник выше.</div>';
+        if (requests.length) {
+            const requestHeading = document.createElement('div');
+            requestHeading.className = 'friend-section-title';
+            requestHeading.textContent = 'Входящие запросы';
+            list.appendChild(requestHeading);
+            requests.forEach(request => {
+                const row = document.createElement('div');
+                row.className = 'friend-row';
+                const details = document.createElement('div');
+                details.className = 'friend-details';
+                const name = document.createElement('div');
+                name.className = 'friend-name';
+                name.textContent = request.username || 'Игрок';
+                const state = document.createElement('div');
+                state.className = 'friend-status';
+                state.textContent = 'Хочет добавить тебя в друзья';
+                details.append(name, state);
+                const accept = document.createElement('button');
+                accept.className = 'primary-btn';
+                accept.textContent = 'Принять';
+                accept.addEventListener('click', async () => {
+                    accept.disabled = true;
+                    const accepted = await eel.accept_friend_request(request.id)();
+                    if (accepted?.success) await loadFriends();
+                    else { accept.disabled = false; alert(accepted?.error || 'Не удалось принять запрос'); }
+                });
+                row.append(details, accept);
+                list.appendChild(row);
+            });
+        }
+        if (!friends.length && !requests.length) {
+            list.innerHTML = '<div class="friend-empty">Пока нет друзей и входящих запросов. Добавь ник XD-аккаунта друга.</div>';
             return;
         }
-        friends.forEach(username => {
+        friends.forEach(friend => {
+            const username = typeof friend === 'string' ? friend : friend.username;
             const row = document.createElement('div');
             row.className = 'friend-row';
             const avatar = document.createElement('div');
             avatar.className = 'friend-avatar';
-            avatar.textContent = username.slice(0, 1).toUpperCase();
+            avatar.textContent = (username || '?').slice(0, 1).toUpperCase();
             const details = document.createElement('div');
             details.className = 'friend-details';
             const name = document.createElement('div');
             name.className = 'friend-name';
-            name.textContent = username;
+            name.textContent = username || 'Игрок';
             const state = document.createElement('div');
             state.className = 'friend-status';
-            state.textContent = 'Статус не синхронизирован';
+            if (friend.online) {
+                const parts = ['В сети'];
+                if (friend.server) parts.push(friend.server);
+                if (friend.version) parts.push('MC ' + friend.version);
+                if (friend.coordinates) parts.push('XYZ ' + [friend.coordinates.x, friend.coordinates.y, friend.coordinates.z].map(v => Math.round(v)).join(' / '));
+                state.textContent = parts.join(' • ');
+            } else state.textContent = 'Не в сети';
             details.append(name, state);
             const remove = document.createElement('button');
             remove.className = 'friend-remove';
@@ -914,7 +1015,7 @@ async function loadFriends() {
                 remove.disabled = true;
                 const response = await eel.remove_friend(username)();
                 if (response?.success) loadFriends();
-                else remove.disabled = false;
+                else { remove.disabled = false; alert(response?.error || 'Не удалось удалить друга'); }
             });
             row.append(avatar, details, remove);
             list.appendChild(row);
