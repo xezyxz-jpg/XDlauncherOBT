@@ -724,10 +724,30 @@ class LauncherAPI:
                 'events': events,
                 'servers': servers,
                 'updated_at': time.time(),
-                'mines_note': 'Отдельный публичный API автошахт HolyWorld не подтверждён; отображаются события из открытой ленты.'
+                'mines_note': 'HolyWorld: /warp mine1 — Верхний мир, /warp mine2 — Нижний мир и Энд. Базовое обновление автошахт — 10 минут, но инвестиции могут менять интервал. В публичном REST API нет отдельного точного таймера шахт.'
             }
         except Exception as exc:
             return {'success': False, 'events': [], 'servers': {}, 'error': str(exc)}
+
+    def install_xdvisuals(self, src_path):
+        """Install only the XDvisuals Fabric mod into the dedicated 1.21.4 profile."""
+        try:
+            if not src_path or not str(src_path).lower().endswith('.jar'):
+                return {'success': False, 'error': 'Выбери файл XDvisuals .jar.'}
+            with zipfile.ZipFile(src_path, 'r') as archive:
+                metadata = json.loads(archive.read('fabric.mod.json').decode('utf-8'))
+            if metadata.get('id') != 'xdvisuals':
+                return {'success': False, 'error': 'Это не XDvisuals: в fabric.mod.json не найден id xdvisuals.'}
+            target_profile = 'Minecraft 1.21.4 (Fabric)'
+            if not any(v.get('name') == target_profile and v.get('minecraft_version') == '1.21.4' for v in self.versions_data):
+                self.get_versions_list()
+            return self.add_user_mod(src_path, target_profile)
+        except KeyError:
+            return {'success': False, 'error': 'В архиве отсутствует fabric.mod.json — это не Fabric-мод XDvisuals.'}
+        except zipfile.BadZipFile:
+            return {'success': False, 'error': 'Файл не является корректным JAR-архивом.'}
+        except Exception as exc:
+            return {'success': False, 'error': str(exc)}
 
     def get_friends(self):
         friends = self.settings.get('friends', [])
