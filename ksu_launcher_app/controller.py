@@ -115,6 +115,11 @@ def delete_user_mod(filename, version_name):
 
 
 @eel.expose
+def install_xdvisuals(src_path):
+    return launcher.install_xdvisuals(src_path)
+
+
+@eel.expose
 def get_holyworld_events():
     return launcher.get_holyworld_events()
 
