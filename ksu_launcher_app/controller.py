@@ -161,6 +161,10 @@ def accept_friend_request(request_id):
     return launcher.accept_friend_request(request_id)
 
 @eel.expose
+def set_xd_coordinate_sharing(enabled):
+    return launcher.set_xd_coordinate_sharing(enabled)
+
+@eel.expose
 def update_xd_presence(is_online=True, server_name=None, server_address=None, minecraft_version=None,
                        x=None, y=None, z=None, share_coordinates=False):
     return launcher.update_xd_presence(is_online, server_name, server_address, minecraft_version,
