@@ -421,13 +421,41 @@ class LauncherAPI:
                 "setMax": set_max
             }
 
-            # Install Fabric for the selected vanilla version. The library installs
-            # the vanilla files, Fabric loader, libraries and required Java runtime.
-            report_callback(f"Установка Fabric для Minecraft {mc_version}...", 10)
-            fabric_loader = minecraft_launcher_lib.mod_loader.get_mod_loader("fabric")
-            fabric_version_id = fabric_loader.install(
-                mc_version, game_dir, callback=callback
-            )
+            # Reuse an already installed Fabric profile. Calling Fabric's installer
+            # on every launch can re-run asset/library resolution and cause needless
+            # downloads. The profile lives inside this version's stable game_dir.
+            versions_dir = os.path.join(game_dir, "versions")
+            fabric_version_id = None
+            if os.path.isdir(versions_dir) and not force_update:
+                candidates = []
+                for entry in os.listdir(versions_dir):
+                    if not entry.startswith("fabric-loader-"):
+                        continue
+                    profile_json = os.path.join(versions_dir, entry, f"{entry}.json")
+                    if not os.path.isfile(profile_json):
+                        continue
+                    try:
+                        with open(profile_json, "r", encoding="utf-8") as profile_file:
+                            profile_data = json.load(profile_file)
+                        if profile_data.get("inheritsFrom") == mc_version:
+                            candidates.append(entry)
+                    except (OSError, ValueError):
+                        continue
+                if candidates:
+                    # Prefer the newest-named installed Fabric profile deterministically.
+                    fabric_version_id = sorted(candidates)[-1]
+
+            if fabric_version_id is None:
+                report_callback(f"Установка Fabric для Minecraft {mc_version}...", 10)
+                fabric_loader = minecraft_launcher_lib.mod_loader.get_mod_loader("fabric")
+                fabric_version_id = fabric_loader.install(
+                    mc_version, game_dir, callback=callback
+                )
+            else:
+                report_callback(
+                    f"Fabric для Minecraft {mc_version} уже установлен. Используем кэш...",
+                    85
+                )
 
             fabric_profile = os.path.join(
                 game_dir, "versions", fabric_version_id, f"{fabric_version_id}.json"
