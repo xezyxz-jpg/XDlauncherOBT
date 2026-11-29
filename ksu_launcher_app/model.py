@@ -528,6 +528,19 @@ class LauncherAPI:
                 cwd=game_dir,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
             )
+            def monitor_xd_presence():
+                if not self.xd_social_status().get("logged_in"):
+                    return
+                share = bool(self.settings.get("share_coordinates", False))
+                try:
+                    self.update_xd_presence(True, minecraft_version=mc_version, share_coordinates=share)
+                    while proc.poll() is None:
+                        time.sleep(45)
+                        share = bool(self.settings.get("share_coordinates", False))
+                        self.update_xd_presence(True, minecraft_version=mc_version, share_coordinates=share)
+                finally:
+                    self.update_xd_presence(False)
+            threading.Thread(target=monitor_xd_presence, daemon=True).start()
             threading.Thread(target=lambda: proc.wait(), daemon=True).start()
             report_callback(f"Minecraft {mc_version} с Fabric запущен.", 100)
         except Exception as e:
@@ -980,7 +993,13 @@ class LauncherAPI:
             profile, error = self._xd_request("GET", "/rest/v1/profiles", params={"select":"username","id":"eq."+str(user_id),"limit":"1"})
             if error:
                 return {"success": False, "error": error["error"]}
-            username = profile[0]["username"] if profile else ""
+            username = profile[0]["username"] if profile else str((data.get("user", {}).get("user_metadata") or {}).get("username") or "")
+            if not username:
+                return {"success": False, "error": "Профиль XD не найден. Повтори регистрацию или обратись в поддержку."}
+            if not profile:
+                created = self._xd_upsert_profile(user_id, username)
+                if created.get("error"):
+                    return {"success": False, "error": created["error"]}
             self.save_settings({"xd_username": username, "xd_email": str(email or "").strip()})
             return {"success": True, "username": username}
         except Exception as exc:
@@ -1106,7 +1125,7 @@ class LauncherAPI:
                 payload={"user_id":me["id"],"x":float(x),"y":float(y),"z":float(z),"updated_at":stamp},
                 params={"on_conflict":"user_id"}, prefer="resolution=merge-duplicates,return=minimal")
             if error: return {"success":False,"error":error["error"]}
-        else:
+        elif not is_online or not share_coordinates:
             self._xd_request("DELETE", "/rest/v1/player_coordinates", params={"user_id":"eq."+me["id"]})
         return {"success":True}
 
