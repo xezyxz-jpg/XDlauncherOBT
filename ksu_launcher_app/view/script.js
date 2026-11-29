@@ -142,13 +142,29 @@ loginBtn.addEventListener('click', async () => {
     }
 });
 
-// Кнопка скипа логина (режим оффлайн)
-const loginSkipBtn = document.getElementById('login-skip-btn');
-loginSkipBtn.addEventListener('click', async () => {
-    const result = await eel.skip_login()();
-    add_log(`Тестовый вход`);
-    loginOverlay.classList.add('hidden');
-    statusText.textContent = `Привет, ${result.username}!`;
+// Вход по нику без Ely.by. Это офлайн-профиль Minecraft.
+const offlineLoginBtn = document.getElementById('offline-login-btn');
+offlineLoginBtn?.addEventListener('click', async () => {
+    const nickname = document.getElementById('offline-nickname-input')?.value.trim();
+    if (!nickname) {
+        alert('Введи свой Minecraft-ник.');
+        return;
+    }
+    offlineLoginBtn.disabled = true;
+    offlineLoginBtn.textContent = 'ПОДКЛЮЧАЕМ...';
+    try {
+        const result = await eel.offline_login(nickname)();
+        if (!result.success) {
+            alert(result.error || 'Не удалось войти по нику.');
+            return;
+        }
+        loginOverlay.classList.add('hidden');
+        onLoginSuccess(result.username);
+        add_log('Выполнен офлайн-вход по нику.');
+    } finally {
+        offlineLoginBtn.disabled = false;
+        offlineLoginBtn.textContent = 'ИГРАТЬ ПО НИКУ (ОФЛАЙН)';
+    }
 });
 
 // Expose functions to Python
@@ -227,7 +243,12 @@ async function init() {
     }
     // Delay autologin slightly to ensure stable connection
     setTimeout(async () => {
-        if (settings.username && settings.password) {
+        if (settings.auth_type === 'offline' && settings.offline_username) {
+            update_status("Загрузка офлайн-профиля...", 80);
+            const result = await eel.offline_login(settings.offline_username)();
+            if (result.success) onLoginSuccess(result.username);
+            else { alert(result.error); showLogin(); }
+        } else if (settings.username && settings.password) {
             update_status("Авто-логин...", 80);
             add_log("Попытка автологина...");
             const result = await eel.login(settings.username, settings.password)();
@@ -1033,6 +1054,44 @@ setInterval(() => {
         img.onerror = () => alert('Не удалось открыть изображение.');
         img.src = URL.createObjectURL(file);
     });
+    document.getElementById('skin-save-library')?.addEventListener('click', async () => {
+        const result = await eel.save_skin_texture(canvas.toDataURL('image/png'))();
+        if (result.success) alert('Скин сохранён в библиотеку XDlauncher.');
+        else alert(result.error || 'Не удалось сохранить скин.');
+    });
+
+    const cosmeticInput = document.getElementById('cosmetic-import');
+    const cosmeticsList = document.getElementById('cosmetics-list');
+    async function refreshCosmeticsList() {
+        if (!cosmeticsList) return;
+        const names = await eel.list_cosmetics()();
+        cosmeticsList.textContent = names.length
+            ? 'Импортировано: ' + names.join(', ')
+            : 'Пока нет импортированной косметики.';
+    }
+    cosmeticInput?.addEventListener('change', event => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        if (file.type !== 'image/png') {
+            alert('Выбери PNG-файл.');
+            event.target.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = async () => {
+            const result = await eel.import_cosmetic_png(file.name, reader.result)();
+            if (!result.success) alert(result.error || 'Не удалось импортировать косметику.');
+            else {
+                alert(`Текстура ${result.filename} сохранена (${result.width}×${result.height}).`);
+                await refreshCosmeticsList();
+            }
+            event.target.value = '';
+        };
+        reader.onerror = () => alert('Не удалось прочитать файл.');
+        reader.readAsDataURL(file);
+    });
+    refreshCosmeticsList();
+
     document.getElementById('skin-export').addEventListener('click', () => {
         const link = document.createElement('a');
         link.download = 'XDlauncher-skin.png';
