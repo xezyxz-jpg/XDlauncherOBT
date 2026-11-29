@@ -93,33 +93,22 @@ function initCustomSelect() {
     };
 }
 
-playBtn.addEventListener('click', async () => {
+playBtn?.addEventListener('click', async () => {
     if (playBtn.classList.contains('disabled')) return;
-    // Check if logged in - отключил, чтобы работала кнопка скипа логина (режим оффлайн)
-//    const settings = await eel.get_settings()();
-    const coordinateConsent = document.getElementById('xd-share-coordinates');
-    if (coordinateConsent) {
-        coordinateConsent.checked = settings.share_coordinates === true;
-        coordinateConsent.addEventListener('change', () => {
-            eel.save_settings({ share_coordinates: coordinateConsent.checked });
-            eel.set_xd_coordinate_sharing(coordinateConsent.checked)().then(result => {
-                if (!result?.success && result?.error) add_log('Не удалось применить приватность: ' + result.error);
-            });
-            add_log(coordinateConsent.checked
-                ? 'Разрешён показ координат друзьям (только если XD Fabric-мод отправляет координаты).'
-                : 'Показ координат друзьям отключён.');
-        });
-    }
-//    if (!settings.username || !settings.password) {
-//        showLogin();
-//        return;
-//    }
     playBtn.classList.add('disabled');
     playBtn.style.opacity = '0.5';
     statusText.textContent = "Инициализация...";
     progressBar.style.width = '5%';
-    // Start installation/launch process
-    eel.start_launch(modpackName);
+    add_log('Передаю команду запуска Minecraft ' + modpackName);
+    try {
+        // Eel proxies are invoked with the final () to actually send the call to Python.
+        await eel.start_launch(modpackName)();
+    } catch (error) {
+        add_log('Не удалось запустить процесс лаунчера: ' + (error?.message || error));
+        statusText.textContent = 'Ошибка запуска лаунчера';
+        playBtn.classList.remove('disabled');
+        playBtn.style.opacity = '1';
+    }
 });
 
 // Login UI handlers
@@ -225,6 +214,21 @@ function add_log(text) {
 // Initial load
 async function init() {
     const settings = await eel.get_settings()();
+    const coordinateConsent = document.getElementById('xd-share-coordinates');
+    if (coordinateConsent) {
+        coordinateConsent.checked = settings.share_coordinates === true;
+        coordinateConsent.addEventListener('change', async () => {
+            const enabled = coordinateConsent.checked;
+            eel.save_settings({ share_coordinates: enabled });
+            try {
+                const result = await eel.set_xd_coordinate_sharing(enabled)();
+                if (!result?.success) add_log('Не удалось применить настройку координат: ' + (result?.error || 'ошибка'));
+                else add_log(enabled ? 'Показ координат друзьям разрешён.' : 'Показ координат друзьям отключён.');
+            } catch (error) {
+                add_log('Ошибка настройки приватности: ' + (error?.message || error));
+            }
+        });
+    }
     if (settings.ram && ramSlider && ramValue) {
         ramSlider.value = settings.ram;
         ramValue.textContent = `${settings.ram} MB`;
@@ -297,7 +301,7 @@ if (updateBtn) {
         updateBtn.classList.add('disabled');
         updateBtn.textContent = "ЗАГРУЗКА...";
         add_log("Запуск принудительного обновления модпака...");
-        eel.update_modpack(modpackName);
+        eel.update_modpack(modpackName)();
         // Reset button after some time or via a status check
         // For now, we'll let the user wait for the status text to finish
         setTimeout(() => {
@@ -314,7 +318,7 @@ if (updateFullBtn) {
         updateFullBtn.classList.add('disabled');
         updateFullBtn.textContent = "ЗАГРУЗКА...";
         add_log("Запуск принудительного обновления модпака...");
-        eel.full_update(modpackName);
+        eel.full_update(modpackName)();
         // Reset button after some time or via a status check
         // For now, we'll let the user wait for the status text to finish
         setTimeout(() => {
