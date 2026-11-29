@@ -249,13 +249,27 @@
         <!-- Friends -->
         <section id="friends-screen" class="screen">
             <div class="screen-header"><div class="header-left"><h2>Друзья XD</h2></div></div>
+            <div class="friends-card glass xd-account-card">
+                <div class="friends-card-head"><div><h3>XD-аккаунт</h3><p>Нужен для синхронизации друзей между компьютерами.</p></div></div>
+                <div class="xd-account-fields">
+                    <input id="xd-username-input" type="text" maxlength="16" placeholder="Ник XD (для регистрации)">
+                    <input id="xd-email-input" type="email" placeholder="Email">
+                    <input id="xd-password-input" type="password" placeholder="Пароль (от 8 символов)">
+                </div>
+                <div class="friend-add-row">
+                    <button id="xd-register-btn" class="primary-btn">Создать XD-аккаунт</button>
+                    <button id="xd-login-btn" class="secondary-btn">Войти</button>
+                    <button id="xd-logout-btn" class="friend-remove hidden">Выйти</button>
+                </div>
+                <div id="xd-account-status" class="friends-info">Войди или зарегистрируй XD-аккаунт. Minecraft-аккаунт Ely.by/офлайн остаётся отдельным.</div>
+            </div>
             <div class="friends-card glass">
-                <div class="friends-card-head"><div><h3>Твой список игроков</h3><p>Добавляй Minecraft-ники друзей, которые используют XDlauncher.</p></div><span class="friends-count" id="friends-count">0</span></div>
+                <div class="friends-card-head"><div><h3>Твой список игроков</h3><p>Добавляй ник XD-аккаунта друга, чтобы отправить запрос.</p></div><span class="friends-count" id="friends-count">0</span></div>
                 <div class="friend-add-row">
                     <input id="friend-nick-input" type="text" maxlength="16" placeholder="Ник Minecraft">
                     <button id="friend-add-btn" class="primary-btn">+ Добавить</button>
                 </div>
-                <div id="friends-presence-note" class="friends-info">Список друзей сохраняется в лаунчере. Онлайн-статусы между разными компьютерами появятся после подключения общего сервера присутствия.</div>
+                <div id="friends-presence-note" class="friends-info">Запросы отправляются пользователям с XD-аккаунтом. Онлайн и сервер обновляются через XD Cloud; координаты доступны только с разрешения друга.</div>
                 <div id="friends-list" class="friends-list"><div class="status-msg">Загрузка списка...</div></div>
             </div>
         </section>
