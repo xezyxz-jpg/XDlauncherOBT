@@ -115,6 +115,23 @@ def delete_user_mod(filename, version_name):
 
 
 @eel.expose
+def get_holyworld_events():
+    return launcher.get_holyworld_events()
+
+@eel.expose
+def get_friends():
+    return launcher.get_friends()
+
+@eel.expose
+def add_friend(username):
+    return launcher.add_friend(username)
+
+@eel.expose
+def remove_friend(username):
+    return launcher.remove_friend(username)
+
+
+@eel.expose
 def get_accounts():
     return launcher.get_accounts()
 
