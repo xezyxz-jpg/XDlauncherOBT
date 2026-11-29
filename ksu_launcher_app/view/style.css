@@ -854,3 +854,5 @@ body{background:#080617;color:var(--text)}.background-overlay{background-image:l
 
 /* XD Cloud account and social presence */
 .xd-account-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}.xd-account-fields input{min-width:0;background:rgba(0,0,0,.24);border:1px solid rgba(170,135,255,.2);border-radius:9px;padding:10px;color:#fff;font-size:12px}.xd-account-card .friend-add-row{display:flex;gap:8px;flex-wrap:wrap}.friend-section-title{font-size:11px;color:#c4a8ff;font-weight:800;margin:10px 0 2px}@media(max-width:700px){.xd-account-fields{grid-template-columns:1fr}}
+
+.xd-coordinate-consent{display:flex;align-items:center;gap:9px;color:#cbbfe0;font-size:11px;margin:10px 0 12px}.xd-coordinate-consent input{accent-color:#9b6bff;width:15px;height:15px}
