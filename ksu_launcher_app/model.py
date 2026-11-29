@@ -874,8 +874,12 @@ class LauncherAPI:
 
     # XD social account and friends backend (Supabase Auth + RLS-protected REST API).
     def _xd_auth_token(self):
-        token = self.settings.get("xd_access_token", "")
-        refresh = self.settings.get("xd_refresh_token", "")
+        try:
+            import keyring
+            token = keyring.get_password("XDlauncher", "supabase_access_token") or ""
+            refresh = keyring.get_password("XDlauncher", "supabase_refresh_token") or ""
+        except Exception:
+            return None
         expires_at = float(self.settings.get("xd_token_expires_at", 0) or 0)
         if token and expires_at > time.time() + 60:
             return token
@@ -890,14 +894,19 @@ class LauncherAPI:
             )
             response.raise_for_status()
             data = response.json()
-            self.save_settings({
-                "xd_access_token": data.get("access_token", ""),
-                "xd_refresh_token": data.get("refresh_token", refresh),
-                "xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))
-            })
+            import keyring
+            keyring.set_password("XDlauncher", "supabase_access_token", data.get("access_token", ""))
+            keyring.set_password("XDlauncher", "supabase_refresh_token", data.get("refresh_token", refresh))
+            self.save_settings({"xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))})
             return data.get("access_token")
         except Exception:
-            self.save_settings({"xd_access_token": "", "xd_refresh_token": "", "xd_token_expires_at": 0})
+            try:
+                import keyring
+                keyring.delete_password("XDlauncher", "supabase_access_token")
+                keyring.delete_password("XDlauncher", "supabase_refresh_token")
+            except Exception:
+                pass
+            self.save_settings({"xd_token_expires_at": 0})
             return None
 
     def _xd_request(self, method, endpoint, payload=None, params=None, prefer=None):
@@ -929,11 +938,10 @@ class LauncherAPI:
             return None, {"error": str(exc)}
 
     def _xd_save_session(self, data):
-        self.save_settings({
-            "xd_access_token": data.get("access_token", ""),
-            "xd_refresh_token": data.get("refresh_token", ""),
-            "xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))
-        })
+        import keyring
+        keyring.set_password("XDlauncher", "supabase_access_token", data.get("access_token", ""))
+        keyring.set_password("XDlauncher", "supabase_refresh_token", data.get("refresh_token", ""))
+        self.save_settings({"xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))})
 
     def _xd_upsert_profile(self, user_id, username):
         result, error = self._xd_request(
@@ -1022,7 +1030,14 @@ class LauncherAPI:
                     headers={"apikey": XD_SUPABASE_KEY, "Authorization": "Bearer " + token}, timeout=10)
             except Exception:
                 pass
-        self.save_settings({"xd_access_token": "", "xd_refresh_token": "", "xd_token_expires_at": 0, "xd_username": "", "xd_email": ""})
+        try:
+            import keyring
+            for key in ("supabase_access_token", "supabase_refresh_token"):
+                try: keyring.delete_password("XDlauncher", key)
+                except Exception: pass
+        except Exception:
+            pass
+        self.save_settings({"xd_token_expires_at": 0, "xd_username": "", "xd_email": ""})
         return {"success": True}
 
     def get_friends(self):
