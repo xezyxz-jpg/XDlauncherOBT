@@ -2,6 +2,7 @@ import os
 import uuid
 import hashlib
 import base64
+import struct
 import re
 import requests
 import json
