@@ -725,7 +725,7 @@ if (installXdVisualsButton) {
         if (!sourcePath) return;
         installXdVisualsButton.disabled = true;
         installXdVisualsButton.textContent = 'Установка...';
-        const result = await eel.add_user_mod(sourcePath, targetProfile)();
+        const result = await eel.install_xdvisuals(sourcePath)();
         installXdVisualsButton.disabled = false;
         installXdVisualsButton.textContent = 'XDvisuals • 1.21.4';
         if (result?.success) {
