@@ -581,7 +581,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 init();
-refreshXdAccountStatus();
 
 
 /* Account switching */
@@ -1210,3 +1209,6 @@ setInterval(() => {
         link.click();
     });
 })();
+
+// Restore the XD Cloud account badge after all friends-screen controls are initialized.
+refreshXdAccountStatus();
