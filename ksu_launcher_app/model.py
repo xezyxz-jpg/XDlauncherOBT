@@ -32,6 +32,11 @@ AUTHLIB_URL = "https://authserver.ely.by"
 ALLOWED_MINECRAFT_VERSIONS = {"1.16.5", "1.21.4", "1.21.11"}
 APP_VERSION = os.environ.get("XDLAUNCHER_VERSION", "0.0.0")
 
+# Supabase public client configuration. The publishable key is safe to ship in a client;
+# row-level security remains the authorization boundary.
+XD_SUPABASE_URL = "https://apyvqiycvdsndsqaeoaq.supabase.co"
+XD_SUPABASE_KEY = "sb_publishable__tx-vBuzxZpr4P1TD7Rw2g_uskgjPgq"
+
 class LauncherAPI:
     def __init__(self):
         # Global fix: Always use the root of C: to avoid Cyrillic/Admin issues in AppData
@@ -854,40 +859,256 @@ class LauncherAPI:
         except Exception as exc:
             return {'success': False, 'error': str(exc)}
 
-    def get_friends(self):
-        friends = self.settings.get('friends', [])
-        if not isinstance(friends, list):
-            friends = []
-        safe_friends = [name for name in friends if isinstance(name, str)]
-        return {
-            'success': True,
-            'friends': safe_friends,
-            'presence_available': False,
-            'presence_note': 'Список пока хранится локально. Для онлайн-статусов между компьютерами нужен общий сервер присутствия.'
+    # XD social account and friends backend (Supabase Auth + RLS-protected REST API).
+    def _xd_auth_token(self):
+        token = self.settings.get("xd_access_token", "")
+        refresh = self.settings.get("xd_refresh_token", "")
+        expires_at = float(self.settings.get("xd_token_expires_at", 0) or 0)
+        if token and expires_at > time.time() + 60:
+            return token
+        if not refresh:
+            return None
+        try:
+            response = requests.post(
+                XD_SUPABASE_URL + "/auth/v1/token",
+                params={"grant_type": "refresh_token"},
+                headers={"apikey": XD_SUPABASE_KEY, "Content-Type": "application/json"},
+                json={"refresh_token": refresh}, timeout=15
+            )
+            response.raise_for_status()
+            data = response.json()
+            self.save_settings({
+                "xd_access_token": data.get("access_token", ""),
+                "xd_refresh_token": data.get("refresh_token", refresh),
+                "xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))
+            })
+            return data.get("access_token")
+        except Exception:
+            self.save_settings({"xd_access_token": "", "xd_refresh_token": "", "xd_token_expires_at": 0})
+            return None
+
+    def _xd_request(self, method, endpoint, payload=None, params=None, prefer=None):
+        token = self._xd_auth_token()
+        if not token:
+            return None, {"error": "Сначала войди или создай XD-аккаунт в разделе «Друзья»."}
+        headers = {
+            "apikey": XD_SUPABASE_KEY,
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
         }
+        if prefer:
+            headers["Prefer"] = prefer
+        try:
+            response = requests.request(
+                method, XD_SUPABASE_URL + endpoint,
+                headers=headers, json=payload, params=params, timeout=15
+            )
+            if response.status_code >= 400:
+                try:
+                    detail = response.json().get("message") or response.json().get("msg") or response.text
+                except Exception:
+                    detail = response.text
+                return None, {"error": str(detail)[:400]}
+            if not response.content:
+                return {}, None
+            return response.json(), None
+        except Exception as exc:
+            return None, {"error": str(exc)}
+
+    def _xd_save_session(self, data):
+        self.save_settings({
+            "xd_access_token": data.get("access_token", ""),
+            "xd_refresh_token": data.get("refresh_token", ""),
+            "xd_token_expires_at": time.time() + int(data.get("expires_in", 3600))
+        })
+
+    def _xd_upsert_profile(self, user_id, username):
+        result, error = self._xd_request(
+            "POST", "/rest/v1/profiles",
+            payload={"id": user_id, "username": username},
+            params={"on_conflict": "id"},
+            prefer="resolution=merge-duplicates,return=representation"
+        )
+        return error or {"success": True}
+
+    def xd_social_register(self, email, password, username):
+        email = str(email or "").strip()
+        username = str(username or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", username):
+            return {"success": False, "error": "Ник XD должен содержать 3–16 символов: латинские буквы, цифры или _."}
+        if len(password or "") < 8:
+            return {"success": False, "error": "Пароль XD-аккаунта должен содержать минимум 8 символов."}
+        try:
+            response = requests.post(
+                XD_SUPABASE_URL + "/auth/v1/signup",
+                headers={"apikey": XD_SUPABASE_KEY, "Content-Type": "application/json"},
+                json={"email": email, "password": password, "data": {"username": username}},
+                timeout=20
+            )
+            if response.status_code >= 400:
+                try: detail = response.json().get("msg") or response.json().get("message") or response.text
+                except Exception: detail = response.text
+                return {"success": False, "error": str(detail)[:400]}
+            data = response.json()
+            if not data.get("access_token") or not data.get("user", {}).get("id"):
+                return {"success": True, "confirmation_required": True, "message": "Аккаунт создан. Подтверди email по письму, затем войди в XD-аккаунт."}
+            self._xd_save_session(data)
+            profile = self._xd_upsert_profile(data["user"]["id"], username)
+            if profile.get("error"):
+                return {"success": False, "error": profile["error"]}
+            self.save_settings({"xd_username": username, "xd_email": email})
+            return {"success": True, "username": username}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def xd_social_login(self, email, password):
+        try:
+            response = requests.post(
+                XD_SUPABASE_URL + "/auth/v1/token",
+                params={"grant_type": "password"},
+                headers={"apikey": XD_SUPABASE_KEY, "Content-Type": "application/json"},
+                json={"email": str(email or "").strip(), "password": password},
+                timeout=20
+            )
+            if response.status_code >= 400:
+                try: detail = response.json().get("msg") or response.json().get("message") or response.text
+                except Exception: detail = response.text
+                return {"success": False, "error": str(detail)[:400]}
+            data = response.json()
+            self._xd_save_session(data)
+            user_id = data.get("user", {}).get("id")
+            profile, error = self._xd_request("GET", "/rest/v1/profiles", params={"select":"username","id":"eq."+str(user_id),"limit":"1"})
+            if error:
+                return {"success": False, "error": error["error"]}
+            username = profile[0]["username"] if profile else ""
+            self.save_settings({"xd_username": username, "xd_email": str(email or "").strip()})
+            return {"success": True, "username": username}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def xd_social_status(self):
+        token = self._xd_auth_token()
+        if not token:
+            return {"success": True, "logged_in": False}
+        response, error = self._xd_request("GET", "/auth/v1/user")
+        if error:
+            return {"success": True, "logged_in": False}
+        return {"success": True, "logged_in": True, "username": self.settings.get("xd_username", ""), "email": self.settings.get("xd_email", "")}
+
+    def xd_social_logout(self):
+        token = self._xd_auth_token()
+        if token:
+            try:
+                requests.post(XD_SUPABASE_URL + "/auth/v1/logout",
+                    headers={"apikey": XD_SUPABASE_KEY, "Authorization": "Bearer " + token}, timeout=10)
+            except Exception:
+                pass
+        self.save_settings({"xd_access_token": "", "xd_refresh_token": "", "xd_token_expires_at": 0, "xd_username": "", "xd_email": ""})
+        return {"success": True}
+
+    def get_friends(self):
+        status = self.xd_social_status()
+        if not status.get("logged_in"):
+            return {"success": False, "error": "Войди в XD-аккаунт, чтобы синхронизировать друзей между компьютерами."}
+        me, error = self._xd_request("GET", "/auth/v1/user")
+        if error: return {"success": False, "error": error["error"]}
+        uid = me.get("id")
+        rows, error = self._xd_request("GET", "/rest/v1/friendships",
+            params={"select":"user_low,user_high","or":f"(user_low.eq.{uid},user_high.eq.{uid})"})
+        if error: return {"success": False, "error": error["error"]}
+        friend_ids = [r["user_high"] if r["user_low"] == uid else r["user_low"] for r in rows]
+        friends = []
+        if friend_ids:
+            id_filter = "in.(" + ",".join(friend_ids) + ")"
+            profiles, error = self._xd_request("GET", "/rest/v1/profiles", params={"select":"id,username","id":id_filter})
+            if error: return {"success": False, "error": error["error"]}
+            presence_rows, _ = self._xd_request("GET", "/rest/v1/player_presence",
+                params={"select":"user_id,is_online,server_name,server_address,minecraft_version,last_seen,expires_at,share_coordinates","user_id":id_filter})
+            presence_rows = presence_rows or []
+            presence_by_id = {p["user_id"]:p for p in presence_rows}
+            coord_rows, _ = self._xd_request("GET", "/rest/v1/player_coordinates",
+                params={"select":"user_id,x,y,z","user_id":id_filter})
+            coord_by_id = {p["user_id"]:p for p in (coord_rows or [])}
+            now = time.time()
+            for profile in profiles:
+                p = presence_by_id.get(profile["id"], {})
+                try: online = bool(p.get("is_online")) and __import__("datetime").datetime.fromisoformat(p.get("expires_at","").replace("Z","+00:00")).timestamp() > now
+                except Exception: online = False
+                coords = coord_by_id.get(profile["id"]) if p.get("share_coordinates") else None
+                friends.append({
+                    "username": profile["username"], "online": online,
+                    "server": p.get("server_name") if online else None,
+                    "address": p.get("server_address") if online else None,
+                    "version": p.get("minecraft_version") if online else None,
+                    "coordinates": coords if online else None
+                })
+        incoming, _ = self._xd_request("GET", "/rest/v1/friend_requests",
+            params={"select":"id,sender_id,created_at","receiver_id":"eq."+uid,"status":"eq.pending"})
+        incoming = incoming or []
+        if incoming:
+            ids = "in.(" + ",".join(r["sender_id"] for r in incoming) + ")"
+            senders, _ = self._xd_request("GET", "/rest/v1/profiles", params={"select":"id,username","id":ids})
+            names = {p["id"]:p["username"] for p in (senders or [])}
+            for req in incoming: req["username"] = names.get(req["sender_id"], "Игрок")
+        return {"success": True, "friends": friends, "requests": incoming,
+            "presence_available": True, "presence_note":"Друзья синхронизируются через XD Cloud. Координаты видны только если друг разрешил их показ."}
 
     def add_friend(self, username):
-        import re
-        username = str(username or '').strip()
-        if not re.fullmatch(r'[A-Za-z0-9_]{3,16}', username):
-            return {'success': False, 'error': 'Ник Minecraft должен содержать 3–16 символов: латинские буквы, цифры или _.'}
-        friends = self.settings.get('friends', [])
-        if not isinstance(friends, list):
-            friends = []
-        if any(str(name).lower() == username.lower() for name in friends):
-            return {'success': False, 'error': 'Этот игрок уже есть в друзьях.'}
-        friends.append(username)
-        self.save_settings({'friends': friends})
-        return {'success': True, 'friends': friends}
+        username = str(username or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", username):
+            return {"success": False, "error": "Ник XD должен содержать 3–16 символов: латинские буквы, цифры или _."}
+        me, error = self._xd_request("GET", "/auth/v1/user")
+        if error: return {"success": False, "error": error["error"]}
+        profiles, error = self._xd_request("GET", "/rest/v1/profiles",
+            params={"select":"id,username","username":"ilike."+username,"limit":"1"})
+        if error: return {"success": False, "error": error["error"]}
+        if not profiles: return {"success": False, "error": "XD-игрок с таким ником не найден. Попроси друга создать XD-аккаунт."}
+        receiver = profiles[0]["id"]
+        if receiver == me["id"]: return {"success": False, "error": "Нельзя добавить самого себя."}
+        result, error = self._xd_request("POST", "/rest/v1/friend_requests",
+            payload={"sender_id":me["id"],"receiver_id":receiver},
+            prefer="return=representation")
+        if error: return {"success": False, "error": error["error"]}
+        return {"success": True, "message":"Запрос в друзья отправлен."}
+
+    def accept_friend_request(self, request_id):
+        result, error = self._xd_request("POST", "/rest/v1/rpc/accept_friend_request", payload={"request_id":request_id})
+        return {"success": not bool(error), "error": error.get("error") if error else None}
 
     def remove_friend(self, username):
-        friends = self.settings.get('friends', [])
-        if not isinstance(friends, list):
-            friends = []
-        friends = [name for name in friends if str(name).lower() != str(username).lower()]
-        self.save_settings({'friends': friends})
-        return {'success': True, 'friends': friends}
+        me, error = self._xd_request("GET", "/auth/v1/user")
+        if error: return {"success": False, "error": error["error"]}
+        profiles, error = self._xd_request("GET", "/rest/v1/profiles",
+            params={"select":"id","username":"ilike."+str(username),"limit":"1"})
+        if error: return {"success": False, "error": error["error"]}
+        if not profiles: return {"success": False, "error":"Друг не найден."}
+        a, b = sorted([me["id"], profiles[0]["id"]])
+        _, error = self._xd_request("DELETE", "/rest/v1/friendships",
+            params={"user_low":"eq."+a,"user_high":"eq."+b})
+        return {"success": not bool(error), "error": error.get("error") if error else None}
 
+    def update_xd_presence(self, is_online=True, server_name=None, server_address=None, minecraft_version=None,
+                           x=None, y=None, z=None, share_coordinates=False):
+        me, error = self._xd_request("GET", "/auth/v1/user")
+        if error: return {"success": False, "error": error["error"]}
+        now = time.time()
+        import datetime
+        stamp = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()
+        expiry = datetime.datetime.fromtimestamp(now + 120, datetime.timezone.utc).isoformat()
+        payload = {"user_id":me["id"],"is_online":bool(is_online),"server_name":server_name if is_online else None,
+            "server_address":server_address if is_online else None,"minecraft_version":minecraft_version if is_online else None,
+            "share_coordinates":bool(share_coordinates) if is_online else False,"last_seen":stamp,"expires_at":expiry}
+        _, error = self._xd_request("POST", "/rest/v1/player_presence", payload=payload,
+            params={"on_conflict":"user_id"}, prefer="resolution=merge-duplicates,return=minimal")
+        if error: return {"success":False,"error":error["error"]}
+        if is_online and share_coordinates and all(v is not None for v in (x,y,z)):
+            _, error = self._xd_request("POST", "/rest/v1/player_coordinates",
+                payload={"user_id":me["id"],"x":float(x),"y":float(y),"z":float(z),"updated_at":stamp},
+                params={"on_conflict":"user_id"}, prefer="resolution=merge-duplicates,return=minimal")
+            if error: return {"success":False,"error":error["error"]}
+        else:
+            self._xd_request("DELETE", "/rest/v1/player_coordinates", params={"user_id":"eq."+me["id"]})
+        return {"success":True}
 
     def delete_user_mod(self, filename, version_name):
         """Delete a user-added mod from the mods folder."""
