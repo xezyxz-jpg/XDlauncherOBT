@@ -716,6 +716,36 @@ document.getElementById('add-mod-btn')?.addEventListener('click', async () => {
     }
 });
 
+// Special installer: always routes XDvisuals to the Minecraft 1.21.4 Fabric profile.
+const installXdVisualsButton = document.getElementById('install-xdvisuals-btn');
+if (installXdVisualsButton) {
+    installXdVisualsButton.addEventListener('click', async () => {
+        const targetProfile = 'Minecraft 1.21.4 (Fabric)';
+        const sourcePath = await eel.pick_jar_file(targetProfile)();
+        if (!sourcePath) return;
+        installXdVisualsButton.disabled = true;
+        installXdVisualsButton.textContent = 'Установка...';
+        const result = await eel.add_user_mod(sourcePath, targetProfile)();
+        installXdVisualsButton.disabled = false;
+        installXdVisualsButton.textContent = 'XDvisuals • 1.21.4';
+        if (result?.success) {
+            const option = Array.from(document.querySelectorAll('#custom-version-options .custom-option'))
+                .find(item => item.dataset.value === targetProfile);
+            if (option) option.click();
+            else {
+                modpackName = targetProfile;
+                eel.save_settings({ selected_version: targetProfile });
+            }
+            add_log('XDvisuals установлен в профиль Minecraft 1.21.4.');
+            await loadMods();
+            alert('XDvisuals добавлен в профиль Minecraft 1.21.4 (Fabric).');
+        } else {
+            alert(result?.error || 'Не удалось установить XDvisuals.');
+            add_log('Ошибка установки XDvisuals: ' + (result?.error || 'неизвестная ошибка'));
+        }
+    });
+}
+
 // Загружаем моды при переходе на вкладку
 navBtns.forEach(btn => {
     btn.addEventListener('click', () => {
