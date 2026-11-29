@@ -634,10 +634,50 @@ class LauncherAPI:
 
 
     def add_user_mod(self, src_path, version_name):
-        """Copy a .jar file to the mods folder and register it as a user mod."""
+        """Copy a .jar file to the selected profile after checking its Minecraft target."""
         try:
-            if not src_path or not src_path.lower().endswith('.jar'):
+            if not src_path or not str(src_path).lower().endswith('.jar'):
                 return {'success': False, 'error': 'Только .jar файлы!'}
+
+            version_info = next((v for v in self.versions_data if v.get('name') == version_name), None)
+            if not version_info:
+                return {'success': False, 'error': 'Сначала выбери версию Minecraft в лаунчере.'}
+
+            target_version = version_info.get('minecraft_version')
+            try:
+                with zipfile.ZipFile(src_path, 'r') as archive:
+                    manifest_version = None
+                    try:
+                        manifest = archive.read('META-INF/MANIFEST.MF').decode('utf-8', 'replace')
+                        for line in manifest.splitlines():
+                            if line.lower().startswith('fabric-minecraft-version:'):
+                                manifest_version = line.split(':', 1)[1].strip()
+                                break
+                    except KeyError:
+                        pass
+
+                    mod_metadata = {}
+                    try:
+                        mod_metadata = json.loads(archive.read('fabric.mod.json').decode('utf-8'))
+                    except KeyError:
+                        pass
+
+                    if manifest_version and manifest_version != target_version:
+                        return {
+                            'success': False,
+                            'error': f'Этот мод собран для Minecraft {manifest_version}. Выбери профиль Minecraft {manifest_version}, а не {target_version}.'
+                        }
+
+                    minecraft_dependency = (mod_metadata.get('depends') or {}).get('minecraft')
+                    if minecraft_dependency and minecraft_dependency not in ('*', target_version):
+                        if not manifest_version:
+                            return {
+                                'success': False,
+                                'error': f'Мод указывает зависимость Minecraft {minecraft_dependency}; текущая версия — {target_version}.'
+                            }
+            except zipfile.BadZipFile:
+                return {'success': False, 'error': 'Файл повреждён или не является корректным Fabric JAR.'}
+
             mods_dir = self._get_mods_dir(version_name)
             os.makedirs(mods_dir, exist_ok=True)
             fname = os.path.basename(src_path)
@@ -645,10 +685,83 @@ class LauncherAPI:
             shutil.copy2(src_path, dest)
             registry = self._load_user_mods_registry(version_name)
             registry.add(fname)
-            self._save_user_mods_registry(registry, version_name)
-            return {'success': True, 'filename': fname}
+            self._save_user_mods_registry(version_name, registry)
+            return {'success': True, 'filename': fname, 'minecraft_version': target_version}
         except Exception as e:
             return {'success': False, 'error': str(e)}
+
+    def get_holyworld_events(self):
+        """Read the publicly exposed HolyWorld event feed without credentials."""
+        try:
+            headers = {'User-Agent': 'XDlauncher/1.0', 'Accept': 'application/json'}
+            events_response = requests.get('https://api.holyworld.me/v1/events', headers=headers, timeout=15)
+            events_response.raise_for_status()
+            payload = events_response.json()
+
+            events = payload
+            if isinstance(payload, dict):
+                for key in ('events', 'data', 'items', 'result'):
+                    if isinstance(payload.get(key), list):
+                        events = payload[key]
+                        break
+                else:
+                    events = [value for value in payload.values() if isinstance(value, dict)]
+
+            servers = {}
+            try:
+                server_response = requests.get('https://api.holyworld.me/v1/servers', headers=headers, timeout=10)
+                server_response.raise_for_status()
+                server_payload = server_response.json()
+                if isinstance(server_payload, dict):
+                    servers = server_payload
+            except Exception:
+                pass
+
+            if not isinstance(events, list):
+                events = []
+            return {
+                'success': True,
+                'events': events,
+                'servers': servers,
+                'updated_at': time.time(),
+                'mines_note': 'Отдельный публичный API автошахт HolyWorld не подтверждён; отображаются события из открытой ленты.'
+            }
+        except Exception as exc:
+            return {'success': False, 'events': [], 'servers': {}, 'error': str(exc)}
+
+    def get_friends(self):
+        friends = self.settings.get('friends', [])
+        if not isinstance(friends, list):
+            friends = []
+        safe_friends = [name for name in friends if isinstance(name, str)]
+        return {
+            'success': True,
+            'friends': safe_friends,
+            'presence_available': False,
+            'presence_note': 'Список пока хранится локально. Для онлайн-статусов между компьютерами нужен общий сервер присутствия.'
+        }
+
+    def add_friend(self, username):
+        import re
+        username = str(username or '').strip()
+        if not re.fullmatch(r'[A-Za-z0-9_]{3,16}', username):
+            return {'success': False, 'error': 'Ник Minecraft должен содержать 3–16 символов: латинские буквы, цифры или _.'}
+        friends = self.settings.get('friends', [])
+        if not isinstance(friends, list):
+            friends = []
+        if any(str(name).lower() == username.lower() for name in friends):
+            return {'success': False, 'error': 'Этот игрок уже есть в друзьях.'}
+        friends.append(username)
+        self.save_settings({'friends': friends})
+        return {'success': True, 'friends': friends}
+
+    def remove_friend(self, username):
+        friends = self.settings.get('friends', [])
+        if not isinstance(friends, list):
+            friends = []
+        friends = [name for name in friends if str(name).lower() != str(username).lower()]
+        self.save_settings({'friends': friends})
+        return {'success': True, 'friends': friends}
 
 
     def delete_user_mod(self, filename, version_name):
