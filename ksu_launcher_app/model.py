@@ -1,5 +1,8 @@
 import os
 import uuid
+import hashlib
+import base64
+import re
 import requests
 import json
 import shutil
@@ -91,12 +94,13 @@ class LauncherAPI:
                 self.current_user = {
                     "username": data["selectedProfile"]["name"],
                     "uuid": data["selectedProfile"]["id"],
-                    "access_token": data["accessToken"]
+                    "access_token": data["accessToken"],
+                    "offline": False
                 }
                 accounts = self.settings.get("accounts", [])
                 accounts = [a for a in accounts if a.get("username") != username]
                 accounts.append({"username": username, "password": password})
-                self.save_settings({"username": username, "password": password, "accounts": accounts, "active_account": username})
+                self.save_settings({"username": username, "password": password, "accounts": accounts, "active_account": username, "auth_type": "ely", "offline_username": ""})
                 return {"success": True, "username": self.current_user["username"]}
             else:
                 try: err_msg = response.json().get("errorMessage", "Ошибка входа")
@@ -107,9 +111,30 @@ class LauncherAPI:
 
 
     def logout(self):
-        self.save_settings({"username": "", "password": ""})
+        self.save_settings({"username": "", "password": "", "offline_username": "", "auth_type": ""})
         self.current_user = None
         return True
+
+    def offline_login(self, username):
+        """Start Minecraft with a deterministic vanilla OfflinePlayer UUID."""
+        username = str(username or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", username):
+            return {"success": False, "error": "Ник должен содержать 3–16 символов: латинские буквы, цифры или _."}
+        digest = hashlib.md5(("OfflinePlayer:" + username).encode("utf-8")).digest()
+        offline_uuid = str(uuid.UUID(bytes=digest, version=3))
+        self.current_user = {
+            "username": username,
+            "uuid": offline_uuid,
+            "access_token": "",
+            "offline": True
+        }
+        self.save_settings({
+            "username": "",
+            "password": "",
+            "offline_username": username,
+            "auth_type": "offline"
+        })
+        return {"success": True, "username": username, "mode": "offline"}
 
 
     def get_accounts(self):
@@ -258,7 +283,7 @@ class LauncherAPI:
             return {"success": False, "error": str(exc)}
 
     def skip_login(self):
-        return {"success": True, "username": "TestUser"}
+        return self.offline_login(self.settings.get("offline_username") or "Player")
 
 
     # Загрузка модпаков и модлоадеров
@@ -469,17 +494,18 @@ class LauncherAPI:
                 f"Fabric для Minecraft {mc_version} установлен. Подготовка запуска...", 90
             )
 
+            is_offline = bool(self.current_user and self.current_user.get("offline"))
             options = {
                 "username": self.current_user["username"] if self.current_user else "Player",
                 "uuid": self.current_user["uuid"] if self.current_user else str(uuid.uuid4()),
-                "token": self.current_user["access_token"] if self.current_user else "token",
+                "token": self.current_user["access_token"] if self.current_user and not is_offline else "0",
                 "gameDirectory": game_dir,
                 "jvmArguments": (
                     [
                         f"-javaagent:{self.authlib_injector}={AUTHLIB_URL}",
                         "-Dauthlibinjector.noLogFile",
                         f"-Xmx{self.settings.get('ram', 4096)}M"
-                    ] if self.current_user else [f"-Xmx{self.settings.get('ram', 4096)}M"]
+                    ] if self.current_user and not is_offline else [f"-Xmx{self.settings.get('ram', 4096)}M"]
                 )
             }
             extra_jvm_args = self.settings.get("jvm_args", "").strip()
@@ -756,6 +782,56 @@ class LauncherAPI:
             }
         except Exception as exc:
             return {'success': False, 'events': [], 'servers': {}, 'error': str(exc)}
+
+    def save_skin_texture(self, data_url):
+        """Save the current 64x64 PNG skin into the launcher's local skin library."""
+        try:
+            encoded = str(data_url or "").split(",", 1)[-1]
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) > 5 * 1024 * 1024 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+                raise ValueError("Нужен корректный PNG-файл размером до 5 МБ.")
+            width, height = struct.unpack(">II", raw[16:24])
+            if (width, height) != (64, 64):
+                raise ValueError("Скин должен иметь размер 64×64 пикселя.")
+            target_dir = os.path.join(self.minecraft_dir, "skins")
+            os.makedirs(target_dir, exist_ok=True)
+            target = os.path.join(target_dir, "custom-skin.png")
+            with open(target, "wb") as stream:
+                stream.write(raw)
+            return {"success": True, "filename": os.path.basename(target), "path": target}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def import_cosmetic_png(self, filename, data_url):
+        """Keep user-provided cosmetic PNG textures in a local library."""
+        try:
+            safe_name = os.path.basename(str(filename or "cosmetic.png"))
+            safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", safe_name)
+            if not safe_name.lower().endswith(".png"):
+                return {"success": False, "error": "Косметику можно импортировать в формате PNG."}
+            encoded = str(data_url or "").split(",", 1)[-1]
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) > 10 * 1024 * 1024 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+                return {"success": False, "error": "Нужен корректный PNG-файл размером до 10 МБ."}
+            if len(raw) < 24:
+                return {"success": False, "error": "PNG-файл повреждён."}
+            width, height = struct.unpack(">II", raw[16:24])
+            if width < 1 or height < 1 or width > 4096 or height > 4096:
+                return {"success": False, "error": "Размер текстуры должен быть от 1×1 до 4096×4096."}
+            target_dir = os.path.join(self.minecraft_dir, "cosmetics")
+            os.makedirs(target_dir, exist_ok=True)
+            target = os.path.join(target_dir, safe_name)
+            with open(target, "wb") as stream:
+                stream.write(raw)
+            return {"success": True, "filename": safe_name, "width": width, "height": height}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def list_cosmetics(self):
+        target_dir = os.path.join(self.minecraft_dir, "cosmetics")
+        if not os.path.isdir(target_dir):
+            return []
+        return sorted(name for name in os.listdir(target_dir) if name.lower().endswith(".png") and os.path.isfile(os.path.join(target_dir, name)))
 
     def install_xdvisuals(self, src_path):
         """Install only the XDvisuals Fabric mod into the dedicated 1.21.4 profile."""
