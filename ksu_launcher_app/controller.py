@@ -48,6 +48,22 @@ def skip_login():
     return launcher.skip_login()
 
 @eel.expose
+def offline_login(username):
+    return launcher.offline_login(username)
+
+@eel.expose
+def save_skin_texture(data_url):
+    return launcher.save_skin_texture(data_url)
+
+@eel.expose
+def import_cosmetic_png(filename, data_url):
+    return launcher.import_cosmetic_png(filename, data_url)
+
+@eel.expose
+def list_cosmetics():
+    return launcher.list_cosmetics()
+
+@eel.expose
 def get_settings():
     return launcher.load_settings()
 
