@@ -629,7 +629,7 @@ class LauncherAPI:
         # Auto-clean stale entries from user_mods registry
         stale = user_mods - actual_jars
         if stale:
-            self._save_user_mods_registry(user_mods - stale, version_name)
+            self._save_user_mods_registry(version_name, user_mods - stale)
         return result
 
 
