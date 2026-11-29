@@ -20,11 +20,13 @@ navBtns.forEach(btn => {
 const ramSlider = document.getElementById('ram-slider');
 const ramValue = document.getElementById('ram-value');
 
-ramSlider.addEventListener('input', (e) => {
-    const val = e.target.value;
-    ramValue.textContent = `${val} MB`;
-    eel.save_settings({ ram: parseInt(val) });
-});
+if (ramSlider && ramValue) {
+    ramSlider.addEventListener('input', (e) => {
+        const val = e.target.value;
+        ramValue.textContent = `${val} MB`;
+        eel.save_settings({ ram: parseInt(val, 10) });
+    });
+}
 
 //// Window controls - кнопки "закрыть" и "свернуть" в интерфейсе
 //document.getElementById('close-btn').addEventListener('click', () => {
@@ -194,12 +196,12 @@ function add_log(text) {
 // Initial load
 async function init() {
     const settings = await eel.get_settings()();
-    if (settings.ram) {
+    if (settings.ram && ramSlider && ramValue) {
         ramSlider.value = settings.ram;
         ramValue.textContent = `${settings.ram} MB`;
     }
     const pathInput = document.getElementById('current-path');
-    if (settings.path) {
+    if (settings.path && pathInput) {
         pathInput.value = settings.path;
     }
     const installMethodWrapper = document.getElementById('custom-install-method-select');
@@ -214,13 +216,15 @@ async function init() {
     if(settings.auto_update!==false) setTimeout(checkLauncherUpdates,1800);
     //    eel.get_versions_list()(); - заменено строкой выше
     // Save manually edited path
-    pathInput.onchange = () => {
-        const newPath = pathInput.value.trim();
-        if (newPath) {
-            eel.save_settings({ path: newPath });
-            add_log(`Путь вручную изменен на: ${newPath}`);
-        }
-    };
+    if (pathInput) {
+        pathInput.onchange = () => {
+            const newPath = pathInput.value.trim();
+            if (newPath) {
+                eel.save_settings({ path: newPath });
+                add_log(`Путь вручную изменен на: ${newPath}`);
+            }
+        };
+    }
     // Delay autologin slightly to ensure stable connection
     setTimeout(async () => {
         if (settings.username && settings.password) {
@@ -241,11 +245,12 @@ async function init() {
     }, 1000);
 }
 
-document.getElementById('browse-btn').addEventListener('click', async () => {
+document.getElementById('browse-btn')?.addEventListener('click', async () => {
     const path = await eel.pick_folder()();
     if (path) {
-        document.getElementById('current-path').value = path;
-        eel.save_settings({ path: path });
+        const pathInput = document.getElementById('current-path');
+        if (pathInput) pathInput.value = path;
+        eel.save_settings({ path });
         add_log(`Путь изменен через обзор: ${path}`);
     }
 });
@@ -291,27 +296,26 @@ const logoutBtn = document.getElementById('logout-btn');
 const confirmLogout = document.getElementById('confirm-logout');
 const cancelLogout = document.getElementById('cancel-logout');
 
-logoutBtn.addEventListener('click', () => {
-    logoutModal.classList.remove('hidden');
-});
+logoutBtn?.addEventListener('click', () => logoutModal?.classList.remove('hidden'));
 
-cancelLogout.addEventListener('click', () => {
-    logoutModal.classList.add('hidden');
-});
+cancelLogout?.addEventListener('click', () => logoutModal?.classList.add('hidden'));
 
-confirmLogout.addEventListener('click', async () => {
-    logoutModal.classList.add('hidden');
-    // Clear tokens from memory and file
+confirmLogout?.addEventListener('click', async () => {
+    logoutModal?.classList.add('hidden');
     await eel.save_settings({ username: "", password: "" })();
-    loginOverlay.classList.remove('hidden');
-    statusText.textContent = "Войдите в аккаунт";
-    // Reset inputs
-    document.getElementById('email-input').value = "";
-    document.getElementById('pass-input').value = "";
+    loginOverlay?.classList.remove('hidden');
+    if (statusText) statusText.textContent = "Войдите в аккаунт";
+    const emailInput = document.getElementById('email-input');
+    const passwordInput = document.getElementById('pass-input');
+    if (emailInput) emailInput.value = "";
+    if (passwordInput) passwordInput.value = "";
 });
 
 // External links
-document.getElementById('reg-link').onclick = () => eel.open_url('https://account.ely.by/register');
+document.getElementById('reg-link')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    eel.open_url('https://account.ely.by/register');
+});
 
 // Modrinth Content Logic
 let currentRPPage = 1;
@@ -636,6 +640,7 @@ let allMods = [];
 
 async function loadMods() {
     const list = document.getElementById('mods-list');
+    if (!list) return;
     list.innerHTML = '<div class="status-msg">Загрузка модов...</div>';
     try {
         allMods = await eel.get_mods_list(modpackName)();
@@ -647,7 +652,8 @@ async function loadMods() {
 
 function renderMods(mods) {
     const list = document.getElementById('mods-list');
-    const query = document.getElementById('mods-search-input').value.toLowerCase();
+    const searchInput = document.getElementById('mods-search-input');
+    const query = (searchInput?.value || '').toLowerCase();
     const filtered = mods.filter(m => m.name.toLowerCase().includes(query) || m.filename.toLowerCase().includes(query));
 
     if (filtered.length === 0) {
@@ -692,10 +698,10 @@ function renderMods(mods) {
 }
 
 // Поиск по модам
-document.getElementById('mods-search-input').addEventListener('input', () => renderMods(allMods));
+document.getElementById('mods-search-input')?.addEventListener('input', () => renderMods(allMods));
 
 // Добавить мод
-document.getElementById('add-mod-btn').addEventListener('click', async () => {
+document.getElementById('add-mod-btn')?.addEventListener('click', async () => {
     const path = await eel.pick_jar_file(modpackName)();
     if (!path) return;
     const btn = document.getElementById('add-mod-btn');
