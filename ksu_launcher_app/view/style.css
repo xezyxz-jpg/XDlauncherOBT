@@ -807,3 +807,47 @@ body{background:#080617;color:var(--text)}.background-overlay{background-image:l
 
 /* Account manager, updates, modpack tools and assistant */
 .account-manager{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.setting-help{font-size:.82rem;line-height:1.5;color:var(--text-muted)}.toggle-line{display:flex;align-items:center;gap:10px;color:var(--text);font-size:.9rem}.toggle-line input{accent-color:var(--accent);width:17px;height:17px}.setting-item input[type=text]{min-width:0;padding:10px 12px;border-radius:9px;border:1px solid var(--glass-border);background:rgba(0,0,0,.25);color:#fff}.assistant-messages{max-height:180px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--glass-border);border-radius:10px;background:rgba(0,0,0,.2)}.assistant-message{padding:9px 11px;border-radius:9px;background:rgba(130,70,230,.16);font-size:.85rem;line-height:1.45;white-space:pre-wrap}.assistant-message.user{background:rgba(255,255,255,.08);align-self:flex-end;max-width:90%}.setting-item .primary-btn,.setting-item .secondary-btn{width:max-content;max-width:100%;font-size:.8rem;padding:10px 15px;letter-spacing:0;text-transform:none}.settings-grid{padding-bottom:30px}
+
+
+/* XDlauncher server tracker and friends */
+.server-intro{margin:0 0 16px;max-width:900px;line-height:1.55}
+.server-dashboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;padding-bottom:24px}
+.server-card,.friends-card{min-width:0;padding:20px;border-radius:18px;background:linear-gradient(145deg,rgba(23,18,52,.92),rgba(15,13,39,.9));border:1px solid rgba(159,119,255,.22);box-shadow:0 12px 35px rgba(0,0,0,.2)}
+.server-card-head,.friends-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.server-eyebrow{display:block;color:#9e86d4;font-size:10px;font-weight:800;letter-spacing:1.2px;margin-bottom:5px}
+.server-card h3,.friends-card h3{font-size:20px;font-weight:750;margin:0;color:#fff}
+.server-status{font-size:11px;color:#c2b2e8;background:rgba(145,90,255,.13);border:1px solid rgba(158,112,255,.24);padding:6px 9px;border-radius:99px;white-space:nowrap}
+.server-status-live{color:#9df2c0;background:rgba(51,190,115,.1);border-color:rgba(51,190,115,.25)}
+.server-card-actions{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 16px}
+.server-card-actions a{font-size:12px;color:#bfa5ff;text-decoration:none}
+.server-card-actions a:hover{color:#fff;text-decoration:underline}
+.server-section-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d9cff1;border-bottom:1px solid rgba(255,255,255,.08);padding:10px 0}
+.server-section-title span{color:#a990df;font-size:12px}
+.server-event-list{display:flex;flex-direction:column;gap:8px;max-height:430px;overflow:auto;padding:10px 2px}
+.server-event{border:1px solid rgba(170,135,255,.14);background:rgba(0,0,0,.19);border-radius:11px;padding:11px 12px;min-width:0}
+.server-event-title{font-size:13px;font-weight:700;color:#fff;margin-bottom:5px;overflow-wrap:anywhere}
+.server-event-meta{font-size:11px;line-height:1.5;color:#b4a9cf;overflow-wrap:anywhere}
+.server-note{font-size:11px;line-height:1.5;color:#9e93b9;margin-top:12px}
+.server-frame-tabs{display:flex;gap:6px;margin:12px 0}
+.server-frame-tabs .sub-tab{padding:7px 12px;font-size:12px}
+.server-frame-wrap{height:470px;overflow:hidden;border:1px solid rgba(170,135,255,.16);border-radius:12px;background:#100d20}
+.server-frame-wrap iframe{display:block;width:100%;height:100%;border:0;background:#100d20}
+.server-frame-wrap iframe.hidden{display:none}
+.friends-card{max-width:760px}
+.friends-card-head p{font-size:12px;color:#a89bbf;margin-top:6px;line-height:1.5}
+.friends-count{min-width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:rgba(145,90,255,.16);color:#d7c6ff;font-size:13px;font-weight:800}
+.friend-add-row{display:flex;gap:10px;margin:18px 0 12px}
+.friend-add-row input{min-width:0;flex:1;background:rgba(0,0,0,.24);border:1px solid rgba(170,135,255,.2);border-radius:10px;padding:11px 13px;color:#fff;outline:none}
+.friend-add-row input:focus{border-color:#9c65ff}
+.friend-add-row .primary-btn{padding:10px 17px;font-size:12px;white-space:nowrap}
+.friends-info{font-size:11px;color:#d6b77d;background:rgba(199,139,47,.09);border:1px solid rgba(199,139,47,.18);padding:10px 12px;border-radius:10px;line-height:1.5;margin-bottom:14px}
+.friends-list{display:flex;flex-direction:column;gap:8px}
+.friend-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid rgba(170,135,255,.14);background:rgba(0,0,0,.18);border-radius:11px}
+.friend-avatar{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(145deg,#7041bd,#30204f);color:#fff;font-weight:800}
+.friend-details{flex:1;min-width:0}
+.friend-name{color:#fff;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.friend-status{font-size:10px;color:#9d91b8;margin-top:3px}
+.friend-remove{border:1px solid rgba(239,68,68,.22);background:rgba(239,68,68,.08);color:#fca5a5;border-radius:8px;padding:7px 10px;font-size:11px;cursor:pointer}
+.friend-empty{padding:22px;text-align:center;color:#9d91b8;font-size:12px;border:1px dashed rgba(170,135,255,.18);border-radius:10px}
+@media(max-width:1050px){.server-dashboard{grid-template-columns:1fr}.server-frame-wrap{height:420px}}
+@media(max-width:600px){.friend-add-row{flex-direction:column}.friend-add-row .primary-btn{width:100%}.server-card{padding:14px}.server-frame-wrap{height:390px}}
