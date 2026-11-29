@@ -97,6 +97,16 @@ playBtn.addEventListener('click', async () => {
     if (playBtn.classList.contains('disabled')) return;
     // Check if logged in - отключил, чтобы работала кнопка скипа логина (режим оффлайн)
 //    const settings = await eel.get_settings()();
+    const coordinateConsent = document.getElementById('xd-share-coordinates');
+    if (coordinateConsent) {
+        coordinateConsent.checked = settings.share_coordinates === true;
+        coordinateConsent.addEventListener('change', () => {
+            eel.save_settings({ share_coordinates: coordinateConsent.checked });
+            add_log(coordinateConsent.checked
+                ? 'Разрешён показ координат друзьям (только если XD Fabric-мод отправляет координаты).'
+                : 'Показ координат друзьям отключён.');
+        });
+    }
 //    if (!settings.username || !settings.password) {
 //        showLogin();
 //        return;
