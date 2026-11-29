@@ -139,6 +139,33 @@ def install_xdvisuals(src_path):
 def get_holyworld_events():
     return launcher.get_holyworld_events()
 
+
+@eel.expose
+def xd_social_register(email, password, username):
+    return launcher.xd_social_register(email, password, username)
+
+@eel.expose
+def xd_social_login(email, password):
+    return launcher.xd_social_login(email, password)
+
+@eel.expose
+def xd_social_status():
+    return launcher.xd_social_status()
+
+@eel.expose
+def xd_social_logout():
+    return launcher.xd_social_logout()
+
+@eel.expose
+def accept_friend_request(request_id):
+    return launcher.accept_friend_request(request_id)
+
+@eel.expose
+def update_xd_presence(is_online=True, server_name=None, server_address=None, minecraft_version=None,
+                       x=None, y=None, z=None, share_coordinates=False):
+    return launcher.update_xd_presence(is_online, server_name, server_address, minecraft_version,
+                                       x, y, z, share_coordinates)
+
 @eel.expose
 def get_friends():
     return launcher.get_friends()
